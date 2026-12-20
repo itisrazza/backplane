@@ -1,0 +1,6 @@
+[Unit]
+Description=Backplane compositor
+
+[Service]
+ExecStart=%h/src/backplane/target/release/displayd
+Restart=on-failure

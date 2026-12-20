@@ -22,6 +22,17 @@ build:
 displayd *args:
     cargo run -p displayd -- {{args}}
 
-# Run the VM in a directory such as ~/vm/xp, for displayd to show (`just displayd --vm ...`)
+# Run the VM in a directory such as ~/vm/xp by hand, outside systemd
 vm dir *args:
     cargo run -p vm -- {{dir}} {{args}}
+
+# Run backplaned, which starts the default VM through systemd
+backplaned *args:
+    cargo run -p backplaned -- {{args}}
+
+# Link the development systemd user units and point them at QEMU (on the laptop)
+install-units:
+    mkdir -p ~/.config/backplane
+    echo "PATH=$(nix --extra-experimental-features 'nix-command flakes' build ./os/nix-dev#qemu --no-link --print-out-paths)/bin" > ~/.config/backplane/dev.env
+    systemctl --user link {{justfile_directory()}}/os/nix-dev/systemd/*.service
+    systemctl --user daemon-reload

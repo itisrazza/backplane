@@ -1,0 +1,10 @@
+[Unit]
+Description=Backplane VM %i
+
+[Service]
+EnvironmentFile=%h/.config/backplane/dev.env
+ExecStart=%h/src/backplane/target/release/vm %h/vm/%i
+# vm turns SIGTERM into a press of the guest's power button. Sending SIGTERM to
+# QEMU as well would make it quit on the spot.
+KillMode=mixed
+TimeoutStopSec=120

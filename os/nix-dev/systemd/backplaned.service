@@ -1,0 +1,6 @@
+[Unit]
+Description=Backplane main service
+
+[Service]
+ExecStart=%h/src/backplane/target/release/backplaned
+Restart=on-failure

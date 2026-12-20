@@ -9,6 +9,7 @@
 | `host/displayd/` | Compositor |
 | `host/lib/backplane-config/` | VM definitions, shared by the host services |
 | `host/lib/backplane-qmp/` | QMP client for talking to QEMU |
+| `host/lib/backplane-service/` | Plumbing shared by the host services: signals, sockets, error reporting |
 | `host/protocol/` | Messages between the host services |
 | `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
@@ -44,17 +45,17 @@ Started from a TTY, `displayd` switches the VT to graphics mode and restores it 
 
 ### Showing a guest
 
-Until `backplaned` exists, `displayd` is pointed at one `vm` process by hand. It asks `vm` for a display connection; `vm` gets one from QEMU over QMP (`add_client` with `@dbus-display`) and passes the socket on, so no D-Bus daemon is needed.
+The services run as systemd user units of your user, so they share `~/vm` and `$XDG_RUNTIME_DIR`.
 
 1. Put the VM's `vm.toml` and disks in `~/vm/<id>/`. Its `extra_args` go to QEMU, for example `["-cdrom", "xp.iso", "-boot", "d"]` to install.
-2. Start the VM over SSH or from another TTY: `just vm ~/vm/xp`.
-3. Start `displayd` with that VM's control socket: `just displayd --vm "$XDG_RUNTIME_DIR/backplane/vm/xp.sock" --exit-after 120`.
+2. Name the VM to start in `~/backplane.toml`: `default_vm = "xp"`.
+3. Build with `cargo build --release`, then run `just install-units` from the dev shell. It links the units in `os/nix-dev/systemd/` and points them at the dev shell's QEMU. Nothing is enabled at boot.
+4. Start `backplaned`: `systemctl --user start backplaned`. It starts `backplane-vm@<id>.service` for the default VM.
+5. Start `displayd` by hand, with a safety net: `target/release/displayd --exit-after 120`.
 
-`vm` exits when QEMU does. Sending it SIGTERM presses the guest's power button.
+`displayd` keeps the splash up until it reaches `backplaned` and the guest draws its first frame. `backplaned` and `displayd` can each be restarted while the VM keeps running; they reconnect. Stopping `backplane-vm@<id>.service` presses the guest's power button, and kills QEMU if the guest has not shut down within two minutes.
 
-`displayd` keeps the splash up until the guest's first frame, then shows the guest centred at its own resolution. Input goes to the guest, except the power button. `displayd` exits when the guest's display connection closes.
-
-Run `vm` and `displayd` as the same user, so both use the same `$XDG_RUNTIME_DIR`.
+To run a VM without systemd, use `just vm ~/vm/<id>`.
 
 ## Staying in control
 
