@@ -26,7 +26,7 @@ pub fn handle(request: &Request, qmp: &mut Qmp) -> (Reply, Option<OwnedFd>) {
             result
         }
         Err(error) => {
-            let reason = crate::display_chain(&error);
+            let reason = backplane_service::display_chain(&error);
             error!(?request, error = reason, "request failed");
             (Reply::Failed { reason }, None)
         }

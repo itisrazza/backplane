@@ -1,7 +1,8 @@
-//! Backplane's configuration: VM definitions, shared by the host services.
+//! Backplane's configuration, shared by the host services.
 //!
-//! Each VM lives in its own directory, `~/vm/<id>/` under the service user's
-//! home, holding a `vm.toml` definition beside the VM's disks.
+//! Everything lives in the service user's home: host settings in
+//! `~/backplane.toml`, and each VM in its own directory, `~/vm/<id>/`, holding
+//! a `vm.toml` definition beside the VM's disks.
 
 use std::{
     fs, io,
@@ -13,6 +14,12 @@ use serde::Deserialize;
 /// The definition's file name inside a VM's directory.
 pub const DEFINITION_FILE: &str = "vm.toml";
 
+/// Host settings, relative to the service user's home.
+pub const SETTINGS_FILE: &str = "backplane.toml";
+
+/// The directory holding the VMs, relative to the service user's home.
+pub const VMS_DIR: &str = "vm";
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("failed to read VM definition {path}")]
@@ -20,6 +27,18 @@ pub enum Error {
         path: PathBuf,
         #[source]
         source: io::Error,
+    },
+    #[error("failed to read host settings {path}")]
+    ReadSettings {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("invalid host settings {path}")]
+    ParseSettings {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
     },
     #[error("invalid VM definition {path}")]
     Parse {
@@ -179,4 +198,34 @@ impl Vm {
             },
         })
     }
+}
+
+/// Host settings: `~/backplane.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// The id of the VM started at boot.
+    pub default_vm: String,
+}
+
+impl Settings {
+    /// Loads the settings from the service user's `home`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the settings file cannot be read or parsed.
+    pub fn load(home: &Path) -> Result<Self, Error> {
+        let path = home.join(SETTINGS_FILE);
+        let text = fs::read_to_string(&path).map_err(|source| Error::ReadSettings {
+            path: path.clone(),
+            source,
+        })?;
+        toml::from_str(&text).map_err(|source| Error::ParseSettings { path, source })
+    }
+}
+
+/// The directory of the VM `id`, under the service user's `home`.
+#[must_use]
+pub fn vm_dir(home: &Path, id: &str) -> PathBuf {
+    home.join(VMS_DIR).join(id)
 }

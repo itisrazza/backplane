@@ -2,6 +2,30 @@
 //! them over Unix sockets.
 
 mod connection;
+pub mod display;
 pub mod vm;
 
+use std::{
+    env,
+    path::{Path, PathBuf},
+};
+
 pub use connection::{Connection, Error, Received};
+
+/// The services' sockets live under `$XDG_RUNTIME_DIR/backplane`.
+#[must_use]
+pub fn runtime_dir() -> Option<PathBuf> {
+    env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("backplane"))
+}
+
+/// The control socket of the `vm` process for VM `id`, inside `runtime_dir`.
+#[must_use]
+pub fn vm_socket(runtime_dir: &Path, id: &str) -> PathBuf {
+    runtime_dir.join("vm").join(format!("{id}.sock"))
+}
+
+/// The socket `backplaned` listens on for `displayd`, inside `runtime_dir`.
+#[must_use]
+pub fn backplaned_socket(runtime_dir: &Path) -> PathBuf {
+    runtime_dir.join("backplaned.sock")
+}

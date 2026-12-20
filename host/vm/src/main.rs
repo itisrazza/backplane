@@ -2,7 +2,7 @@ mod control;
 mod qemu;
 
 use std::{
-    env, fs, io,
+    fs, io,
     os::{
         fd::{AsFd, OwnedFd},
         unix::net::{UnixListener, UnixStream},
@@ -16,13 +16,13 @@ use std::{
 use backplane_config::Vm;
 use backplane_protocol::{Connection, vm::Request};
 use backplane_qmp::Qmp;
+use backplane_service::display_chain;
 use clap::Parser;
 use rustix::{
     event::{PollFd, PollFlags, poll},
     io::Errno,
     process::{Pid, PidfdFlags, pidfd_open},
 };
-use signal_hook::consts::{SIGINT, SIGTERM};
 use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
@@ -48,24 +48,8 @@ enum Error {
     Config(#[from] backplane_config::Error),
     #[error("XDG_RUNTIME_DIR is not set; pass --socket or run in a user session")]
     NoRuntimeDir,
-    #[error("failed to create runtime directory {path}")]
-    RuntimeDir {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("failed to remove stale socket {path}")]
-    StaleSocket {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("failed to listen on {path}")]
-    Listen {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    Service(#[from] backplane_service::Error),
     #[error("failed to start {program}")]
     Spawn {
         program: &'static str,
@@ -102,13 +86,6 @@ fn main() -> ExitCode {
     }
 }
 
-pub fn display_chain(error: &dyn std::error::Error) -> String {
-    std::iter::successors(Some(error), |error| error.source())
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(": ")
-}
-
 /// Passes on QEMU's exit code. A QEMU killed by a signal counts as a failure.
 fn exit_code(status: ExitStatus) -> ExitCode {
     status
@@ -119,15 +96,15 @@ fn exit_code(status: ExitStatus) -> ExitCode {
 
 fn run(args: &Args) -> Result<ExitStatus, Error> {
     let vm = Vm::load(&args.dir)?;
-    let runtime = runtime_dir()?;
+    let runtime = backplane_protocol::runtime_dir().ok_or(Error::NoRuntimeDir)?;
     let control_path = args
         .socket
         .clone()
-        .unwrap_or_else(|| runtime.join(format!("{}.sock", vm.id)));
-    let qmp_path = runtime.join(format!("{}.qmp", vm.id));
-
-    let listener = listen(&control_path)?;
-    remove_stale(&qmp_path)?;
+        .unwrap_or_else(|| backplane_protocol::vm_socket(&runtime, &vm.id));
+    let qmp_path = control_path.with_extension("qmp");
+    let listener = backplane_service::listen(&control_path)?;
+    info!(socket = %control_path.display(), "listening");
+    backplane_service::remove_stale(&qmp_path)?;
 
     let program = qemu::program(vm.definition.machine);
     let mut child = Command::new(program)
@@ -159,7 +136,7 @@ fn supervise(
     let pid = Pid::from_child(child);
     let exited = pidfd_open(pid, PidfdFlags::empty()).map_err(Error::Pidfd)?;
     let mut qmp = connect_qmp(child, qmp_path)?;
-    let signals = signal_pipe().map_err(Error::Signals)?;
+    let signals = backplane_service::signal_pipe().map_err(Error::Signals)?;
     serve(child, &exited, &signals, listener, &mut qmp)
 }
 
@@ -170,46 +147,12 @@ fn stop(child: &mut Child) {
     }
 }
 
-fn runtime_dir() -> Result<PathBuf, Error> {
-    let path = env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .ok_or(Error::NoRuntimeDir)?
-        .join("backplane/vm");
-    fs::create_dir_all(&path).map_err(|source| Error::RuntimeDir {
-        path: path.clone(),
-        source,
-    })?;
-    Ok(path)
-}
-
-fn remove_stale(path: &Path) -> Result<(), Error> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(Error::StaleSocket {
-            path: path.to_owned(),
-            source: error,
-        }),
-        _ => Ok(()),
-    }
-}
-
 fn remove_quietly(path: &Path) {
     if let Err(error) = fs::remove_file(path)
         && error.kind() != io::ErrorKind::NotFound
     {
         warn!(path = %path.display(), %error, "failed to remove socket");
     }
-}
-
-fn listen(path: &Path) -> Result<UnixListener, Error> {
-    remove_stale(path)?;
-    let listen_error = |source| Error::Listen {
-        path: path.to_owned(),
-        source,
-    };
-    let listener = UnixListener::bind(path).map_err(listen_error)?;
-    listener.set_nonblocking(true).map_err(listen_error)?;
-    info!(socket = %path.display(), "listening");
-    Ok(listener)
 }
 
 /// Waits for QEMU to open its QMP socket, giving up if QEMU exits first.
@@ -226,21 +169,6 @@ fn connect_qmp(child: &mut Child, path: &Path) -> Result<Qmp, Error> {
         }
         thread::sleep(QMP_RETRY);
     }
-}
-
-/// Returns the read end of a pipe that becomes readable on SIGINT or SIGTERM.
-fn signal_pipe() -> io::Result<UnixStream> {
-    let (read, write) = UnixStream::pair()?;
-    read.set_nonblocking(true)?;
-    for signal in [SIGINT, SIGTERM] {
-        signal_hook::low_level::pipe::register(signal, write.try_clone()?)?;
-    }
-    Ok(read)
-}
-
-fn drain(signals: &UnixStream) {
-    let mut buffer = [0; 64];
-    while matches!(io::Read::read(&mut &*signals, &mut buffer), Ok(read) if read > 0) {}
 }
 
 const EXITED: usize = 0;
@@ -270,13 +198,15 @@ fn serve(
             return Ok(status);
         }
         if is_readable(SIGNALS) {
-            drain(signals);
+            backplane_service::drain(signals);
             info!("signal received; asking the guest to shut down");
             let (reply, _) = control::handle(&Request::PowerDown, qmp);
             info!(?reply, "shutdown requested");
         }
         if is_readable(LISTENER) {
-            clients.extend(accept_all(listener)?);
+            let accepted = backplane_service::accept_all(listener).map_err(Error::Accept)?;
+            info!(count = accepted.len(), "control clients connected");
+            clients.extend(accepted.into_iter().map(Connection::new));
         }
         let mut index = CLIENTS;
         clients.retain_mut(|client| {
@@ -309,21 +239,6 @@ fn wait(
                 .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR)
         })
         .collect())
-}
-
-fn accept_all(listener: &UnixListener) -> Result<Vec<Connection>, Error> {
-    let mut accepted = Vec::new();
-    loop {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                stream.set_nonblocking(false).map_err(Error::Accept)?;
-                info!("control client connected");
-                accepted.push(Connection::new(stream));
-            }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(accepted),
-            Err(error) => return Err(Error::Accept(error)),
-        }
-    }
 }
 
 /// Answers one request. Returns whether to keep the client.

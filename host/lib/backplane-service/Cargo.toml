@@ -1,0 +1,13 @@
+[package]
+name = "backplane-service"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+signal-hook = "0.4.6"
+thiserror = "2.0.21"
+
+[lints]
+workspace = true

@@ -120,6 +120,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "backplane-service"
+version = "0.1.0"
+dependencies = [
+ "signal-hook",
+ "thiserror",
+]
+
+[[package]]
+name = "backplaned"
+version = "0.1.0"
+dependencies = [
+ "backplane-config",
+ "backplane-protocol",
+ "backplane-service",
+ "clap",
+ "rustix",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -239,6 +261,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "backplane-protocol",
+ "backplane-service",
  "clap",
  "drm",
  "futures-lite",
@@ -246,7 +269,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "signal-hook",
  "spleen-font",
  "thiserror",
  "tracing",
@@ -1046,9 +1068,9 @@ dependencies = [
  "backplane-config",
  "backplane-protocol",
  "backplane-qmp",
+ "backplane-service",
  "clap",
  "rustix",
- "signal-hook",
  "thiserror",
  "tracing",
  "tracing-subscriber",
