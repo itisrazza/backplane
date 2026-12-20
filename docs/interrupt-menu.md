@@ -1,6 +1,6 @@
 # Interrupt menu
 
-The interrupt menu is the one place where Backplane shows itself after boot. It is drawn by `displayd` on the host, not by the management VM, so it opens instantly and works even if every VM is stuck.
+The interrupt menu is a fallback for when the guest cannot help: a stuck guest, or one without [guest services](guest-platform.md#guest-services). Ideally it is never seen, and nothing shows that there is anything beneath the VMs (see [the goal](overview.md#the-goal)). It is drawn by `displayd` on the host, not by the management VM, so it opens instantly and works even if every VM is stuck.
 
 ## Opening and closing
 
