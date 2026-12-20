@@ -1,11 +1,13 @@
 mod display;
 mod frame;
 mod input;
+mod menu;
 mod qemu;
 mod routing;
 mod screen;
 mod splash;
 mod surface;
+mod text;
 mod vt;
 
 use std::{
@@ -22,13 +24,14 @@ use rustix::{
     io::Errno,
 };
 use signal_hook::consts::{SIGINT, SIGTERM};
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::{
     display::Display,
     input::{Input, InputEvent},
-    qemu::{Guest, GuestEvent},
+    menu::{Action, Menu, Outcome},
+    qemu::{Guest, GuestCommand, GuestEvent},
     routing::Router,
     screen::Screen,
     surface::Surface,
@@ -66,6 +69,8 @@ enum Error {
     Display(#[from] display::Error),
     #[error(transparent)]
     Input(#[from] input::Error),
+    #[error(transparent)]
+    Text(#[from] text::Error),
     #[error(transparent)]
     Guest(#[from] qemu::Error),
     #[error("guest display session failed: {reason}")]
@@ -112,8 +117,9 @@ fn run(args: &Args) -> Result<(), Error> {
     let mut input = Input::open(&args.seat)?;
     let signals = signal_pipe().map_err(Error::Signals)?;
     let guest = args.qmp.as_deref().map(Guest::connect).transpose()?;
-    let mut screen = Screen::default();
+    let mut screen = Screen::new()?;
     let mut router = Router::new();
+    let mut menu: Option<Menu> = None;
     let deadline = args.exit_after.map(|after| Instant::now() + after);
 
     loop {
@@ -133,7 +139,7 @@ fn run(args: &Args) -> Result<(), Error> {
         }
         if ready.input {
             for event in input.dispatch()? {
-                handle_input(&event, &mut router, guest.as_ref())?;
+                handle_input(&event, &mut menu, &mut screen, &mut router, guest.as_ref())?;
             }
         }
         if let Some(guest) = guest.as_ref().filter(|_| ready.guest) {
@@ -204,6 +210,8 @@ fn signal_pipe() -> io::Result<UnixStream> {
 
 fn handle_input(
     event: &InputEvent,
+    menu: &mut Option<Menu>,
+    screen: &mut Screen,
     router: &mut Router,
     guest: Option<&Guest>,
 ) -> Result<(), Error> {
@@ -213,20 +221,113 @@ fn handle_input(
             pressed,
         } => {
             if *pressed {
-                info!("power button pressed; interrupt menu requested");
+                toggle_menu(menu, screen, router, guest)?;
             }
-            return Ok(());
+            Ok(())
         }
-        InputEvent::DeviceAdded { name } => info!(name, "input device added"),
-        InputEvent::DeviceRemoved { name } => info!(name, "input device removed"),
-        event => debug!(?event, "input event"),
+        InputEvent::DeviceAdded { name } => {
+            info!(name, "input device added");
+            Ok(())
+        }
+        InputEvent::DeviceRemoved { name } => {
+            info!(name, "input device removed");
+            Ok(())
+        }
+        event if menu.is_some() => {
+            menu_input(event, menu, screen, guest);
+            Ok(())
+        }
+        event => forward_input(event, router, guest),
+    }
+}
+
+/// Opening the menu takes input from the guest, so anything it holds pressed
+/// is released first.
+fn toggle_menu(
+    menu: &mut Option<Menu>,
+    screen: &mut Screen,
+    router: &mut Router,
+    guest: Option<&Guest>,
+) -> Result<(), Error> {
+    if menu.is_some() {
+        close_menu(menu, screen);
+        return Ok(());
     }
 
+    info!("interrupt menu opened");
+    let opened = Menu::new();
+    screen.set_menu(Some(opened.view()));
+    *menu = Some(opened);
+    send_to_guest(router.release_all(), guest)
+}
+
+fn close_menu(menu: &mut Option<Menu>, screen: &mut Screen) {
+    info!("interrupt menu closed");
+    *menu = None;
+    screen.set_menu(None);
+}
+
+/// Key presses drive the menu. Releases and pointer input are dropped.
+fn menu_input(
+    event: &InputEvent,
+    menu: &mut Option<Menu>,
+    screen: &mut Screen,
+    guest: Option<&Guest>,
+) {
+    let (
+        Some(open),
+        InputEvent::Key {
+            code,
+            pressed: true,
+        },
+    ) = (menu.as_mut(), event)
+    else {
+        return;
+    };
+    match open.press(*code) {
+        Outcome::Stay => screen.set_menu(Some(open.view())),
+        Outcome::Close => close_menu(menu, screen),
+        Outcome::Run(action) => {
+            close_menu(menu, screen);
+            run_action(action, guest);
+        }
+    }
+}
+
+/// A failed action is logged rather than fatal: the menu has to keep working
+/// when the guest is misbehaving.
+fn run_action(action: Action, guest: Option<&Guest>) {
+    let Some(guest) = guest else {
+        warn!(?action, "no guest to act on");
+        return;
+    };
+    let result = match action {
+        Action::ShutDownGuest => guest.power_down(),
+        Action::PowerOffGuest => guest.power_off(),
+    };
+    match result {
+        Ok(()) => info!(?action, "interrupt menu action sent to guest"),
+        Err(error) => {
+            error!(?action, error = %display_chain(&error), "interrupt menu action failed");
+        }
+    }
+}
+
+fn forward_input(
+    event: &InputEvent,
+    router: &mut Router,
+    guest: Option<&Guest>,
+) -> Result<(), Error> {
+    debug!(?event, "input event");
+    let commands = router.route(event);
+    send_to_guest(commands, guest)
+}
+
+fn send_to_guest(commands: Vec<GuestCommand>, guest: Option<&Guest>) -> Result<(), Error> {
     let Some(guest) = guest else {
         return Ok(());
     };
-    router
-        .route(event)
+    commands
         .into_iter()
         .try_for_each(|command| guest.send(command))
         .map_err(Error::from)
@@ -270,7 +371,7 @@ fn handle_guest_event(
 }
 
 /// Shows a new guest surface. A surface displayd cannot use is logged, and the
-/// last good frame stays on screen until the guest changes mode again.
+/// splash is shown until the guest changes mode again.
 fn show(surface: Result<Surface, surface::Error>, screen: &mut Screen, router: &mut Router) {
     match surface {
         Ok(surface) => {

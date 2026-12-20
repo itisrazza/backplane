@@ -85,6 +85,15 @@ impl<'a> Frame<'a> {
         }
     }
 
+    /// Sets one pixel, ignoring positions outside the frame.
+    pub fn put_pixel(&mut self, x: u32, y: u32, colour: Xrgb) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+        let start = y as usize * self.pitch + x as usize * BYTES_PER_PIXEL;
+        self.bytes[start..start + BYTES_PER_PIXEL].copy_from_slice(&colour.0.to_le_bytes());
+    }
+
     /// Fills `rect`, clipped to the frame's bounds.
     pub fn fill_rect(&mut self, rect: Rect, colour: Xrgb) {
         let left = rect.x.min(self.width) as usize;

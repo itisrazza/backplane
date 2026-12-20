@@ -119,6 +119,16 @@ impl Qmp {
         )
     }
 
+    /// Presses the guest's ACPI power button.
+    pub fn system_powerdown(&mut self) -> Result<(), Error> {
+        self.execute::<()>("system_powerdown", None)
+    }
+
+    /// Stops QEMU at once.
+    pub fn quit(&mut self) -> Result<(), Error> {
+        self.execute::<()>("quit", None)
+    }
+
     fn execute<A: Serialize>(
         &mut self,
         command: &'static str,

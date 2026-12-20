@@ -4,7 +4,7 @@ use std::{
         fd::{AsFd, BorrowedFd, OwnedFd},
         unix::net::UnixStream,
     },
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, mpsc},
     thread::{self, JoinHandle},
 };
@@ -121,6 +121,7 @@ impl Notifier {
 
 /// A connection to one QEMU instance's D-Bus display, driven on its own thread.
 pub struct Guest {
+    qmp_path: PathBuf,
     commands: async_channel::Sender<GuestCommand>,
     events: mpsc::Receiver<GuestEvent>,
     wake: UnixStream,
@@ -152,6 +153,7 @@ impl Guest {
             .map_err(Error::Thread)?;
 
         Ok(Self {
+            qmp_path: qmp_path.to_owned(),
             commands,
             events,
             wake,
@@ -161,6 +163,16 @@ impl Guest {
 
     pub fn send(&self, command: GuestCommand) -> Result<(), Error> {
         self.commands.try_send(command).map_err(|_| Error::Closed)
+    }
+
+    /// Asks the guest to shut down, as if its power button were pressed.
+    pub fn power_down(&self) -> Result<(), Error> {
+        Ok(Qmp::connect(&self.qmp_path)?.system_powerdown()?)
+    }
+
+    /// Stops the guest immediately.
+    pub fn power_off(&self) -> Result<(), Error> {
+        Ok(Qmp::connect(&self.qmp_path)?.quit()?)
     }
 
     /// Takes the events that have arrived. Call when the guest fd is readable.

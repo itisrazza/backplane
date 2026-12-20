@@ -5,8 +5,9 @@ The interrupt menu is the one place where Backplane shows itself after boot. It 
 ## Opening and closing
 
 - A short press of the power button opens it.
-- Pressing the power button again, or choosing **Resume**, closes it.
-- While it is open, keyboard and pointer input go to the menu instead of the foreground VM.
+- Pressing the power button again, pressing Escape, or choosing **Resume** closes it.
+- While it is open, input goes to the menu instead of the foreground VM. Keys and buttons the guest was holding are released when it opens.
+- Up and Down move between items, Enter chooses one, and Escape goes back. Pointer input is ignored for now.
 
 ## Items
 
@@ -16,7 +17,7 @@ The interrupt menu is the one place where Backplane shows itself after boot. It 
 | Switch to… | Make another VM foreground, the management VM included. Choosing a different [hardware VM](architecture.md#vm-classes) shuts down the running one first, after confirmation |
 | Shut down guest | Send an ACPI power-button event to the guest (QMP `system_powerdown`), so the guest shuts down the way it would on real hardware |
 | Reset guest | Hard reset the foreground VM |
-| Power off guest | Stop the foreground VM immediately |
+| Power off guest | Stop the foreground VM immediately, after confirmation |
 | Settings | Switch to the management VM, starting it if needed |
 | Shut down Backplane | Shut down all guests, then the host |
 

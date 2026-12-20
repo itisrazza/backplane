@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use tracing::debug;
 
 use crate::{
@@ -48,6 +50,8 @@ pub struct Router {
     remainder_y: f64,
     scroll_x: f64,
     scroll_y: f64,
+    held_keys: BTreeSet<u32>,
+    held_buttons: BTreeSet<u32>,
 }
 
 impl Router {
@@ -62,6 +66,8 @@ impl Router {
             remainder_y: 0.0,
             scroll_x: 0.0,
             scroll_y: 0.0,
+            held_keys: BTreeSet::new(),
+            held_buttons: BTreeSet::new(),
         }
     }
 
@@ -81,10 +87,10 @@ impl Router {
 
     pub fn route(&mut self, event: &InputEvent) -> Vec<GuestCommand> {
         match *event {
-            InputEvent::Key { code, pressed } => key(code, pressed).into_iter().collect(),
+            InputEvent::Key { code, pressed } => self.key(code, pressed).into_iter().collect(),
             InputEvent::PointerMotion { dx, dy } => vec![self.motion(dx, dy)],
             InputEvent::PointerButton { code, pressed } => qemu_button(code)
-                .map(|button| press_or_release(button, pressed))
+                .and_then(|button| self.button(button, pressed))
                 .into_iter()
                 .collect(),
             InputEvent::Scroll {
@@ -92,6 +98,46 @@ impl Router {
                 vertical,
             } => self.scroll(horizontal, vertical),
             InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. } => Vec::new(),
+        }
+    }
+
+    /// Releases every key and button the guest has seen pressed, for when
+    /// input is taken away from it.
+    pub fn release_all(&mut self) -> Vec<GuestCommand> {
+        let keys = std::mem::take(&mut self.held_keys)
+            .into_iter()
+            .map(GuestCommand::KeyRelease);
+        let buttons = std::mem::take(&mut self.held_buttons)
+            .into_iter()
+            .map(GuestCommand::ButtonRelease);
+        keys.chain(buttons).collect()
+    }
+
+    /// A release is only forwarded when the guest saw the press, so keys that
+    /// were pressed while input went elsewhere don't reach it half-way.
+    fn key(&mut self, code: u32, pressed: bool) -> Option<GuestCommand> {
+        let Some(qnum) = qemu::qnum(code) else {
+            debug!(code, "key has no QEMU equivalent");
+            return None;
+        };
+        if pressed {
+            self.held_keys.insert(qnum);
+            Some(GuestCommand::KeyPress(qnum))
+        } else {
+            self.held_keys
+                .remove(&qnum)
+                .then_some(GuestCommand::KeyRelease(qnum))
+        }
+    }
+
+    fn button(&mut self, button: u32, pressed: bool) -> Option<GuestCommand> {
+        if pressed {
+            self.held_buttons.insert(button);
+            Some(GuestCommand::ButtonPress(button))
+        } else {
+            self.held_buttons
+                .remove(&button)
+                .then_some(GuestCommand::ButtonRelease(button))
         }
     }
 
@@ -124,26 +170,6 @@ impl Router {
         let vertical = wheel_clicks(down, BUTTON_WHEEL_DOWN, BUTTON_WHEEL_UP);
         let horizontal = wheel_clicks(right, BUTTON_WHEEL_RIGHT, BUTTON_WHEEL_LEFT);
         vertical.chain(horizontal).collect()
-    }
-}
-
-fn key(code: u32, pressed: bool) -> Option<GuestCommand> {
-    let Some(qnum) = qemu::qnum(code) else {
-        debug!(code, "key has no QEMU equivalent");
-        return None;
-    };
-    Some(if pressed {
-        GuestCommand::KeyPress(qnum)
-    } else {
-        GuestCommand::KeyRelease(qnum)
-    })
-}
-
-fn press_or_release(button: u32, pressed: bool) -> GuestCommand {
-    if pressed {
-        GuestCommand::ButtonPress(button)
-    } else {
-        GuestCommand::ButtonRelease(button)
     }
 }
 
