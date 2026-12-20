@@ -147,6 +147,10 @@ impl Display {
         })
     }
 
+    pub fn is_flip_pending(&self) -> bool {
+        self.flip_pending
+    }
+
     /// Draws into the back buffer and shows it on the next vblank.
     pub fn present(&mut self, draw: impl FnOnce(&mut Frame)) -> Result<(), Error> {
         if self.flip_pending {

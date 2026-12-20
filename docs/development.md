@@ -39,6 +39,17 @@ Development happens on the target laptop, running NixOS. Once the shape of the h
 
 Started from a TTY, `displayd` switches the VT to graphics mode and restores it on exit. Started over SSH, it leaves the console alone. Use `--card` to pick a different DRM device.
 
+### Showing a guest
+
+Until `vm` exists, `displayd` connects to QEMU itself. It asks QEMU over QMP for a peer-to-peer D-Bus display connection (`add_client` with `@dbus-display`), so no D-Bus daemon is needed.
+
+1. Start the guest over SSH or from another TTY: `just guest path/to/xp.qcow2`. Extra arguments go to QEMU, for example `-cdrom xp.iso -boot d` to install.
+2. Start `displayd` with that guest's QMP socket: `just displayd --qmp "$XDG_RUNTIME_DIR/backplane-qmp.sock" --exit-after 120`.
+
+`displayd` keeps the splash up until the guest's first frame, then shows the guest centred at its own resolution. Input goes to the guest, except the power button. `displayd` exits when the guest's display connection closes.
+
+Run the guest and `displayd` as the same user, so both use the same `$XDG_RUNTIME_DIR`.
+
 ## Staying in control
 
 `displayd` takes exclusive grabs on every input device (see [input](input.md#development-safety)). Keep SSH access to the laptop at all times while developing.

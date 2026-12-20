@@ -1,7 +1,11 @@
 mod display;
 mod frame;
 mod input;
+mod qemu;
+mod routing;
+mod screen;
 mod splash;
+mod surface;
 mod vt;
 
 use std::{
@@ -21,7 +25,14 @@ use signal_hook::consts::{SIGINT, SIGTERM};
 use tracing::{debug, error, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::{display::Display, input::Input, input::InputEvent};
+use crate::{
+    display::Display,
+    input::{Input, InputEvent},
+    qemu::{Guest, GuestEvent},
+    routing::Router,
+    screen::Screen,
+    surface::Surface,
+};
 
 /// Backplane's compositor: owns the display and input devices.
 #[derive(Parser)]
@@ -33,6 +44,10 @@ struct Args {
     /// libinput seat to take input devices from.
     #[arg(long, default_value = "seat0")]
     seat: String,
+
+    /// QMP socket of a QEMU started with `-display dbus,p2p=yes` to show.
+    #[arg(long)]
+    qmp: Option<PathBuf>,
 
     /// Exit after this many seconds. A safety net while developing.
     #[arg(long, value_parser = parse_seconds)]
@@ -51,6 +66,10 @@ enum Error {
     Display(#[from] display::Error),
     #[error(transparent)]
     Input(#[from] input::Error),
+    #[error(transparent)]
+    Guest(#[from] qemu::Error),
+    #[error("guest display session failed: {reason}")]
+    GuestFailed { reason: String },
     #[error("failed to set up signal handling")]
     Signals(#[source] io::Error),
     #[error("failed to poll for events")]
@@ -71,11 +90,16 @@ fn main() -> ExitCode {
     }
 }
 
-fn display_chain(error: &dyn std::error::Error) -> String {
+pub fn display_chain(error: &dyn std::error::Error) -> String {
     std::iter::successors(Some(error), |error| error.source())
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(": ")
+}
+
+enum Flow {
+    Continue,
+    Stop,
 }
 
 fn run(args: &Args) -> Result<(), Error> {
@@ -87,6 +111,9 @@ fn run(args: &Args) -> Result<(), Error> {
 
     let mut input = Input::open(&args.seat)?;
     let signals = signal_pipe().map_err(Error::Signals)?;
+    let guest = args.qmp.as_deref().map(Guest::connect).transpose()?;
+    let mut screen = Screen::default();
+    let mut router = Router::new();
     let deadline = args.exit_after.map(|after| Instant::now() + after);
 
     loop {
@@ -96,7 +123,7 @@ fn run(args: &Args) -> Result<(), Error> {
             return Ok(());
         }
 
-        let ready = wait(&display, &input, &signals, timeout)?;
+        let ready = wait(&display, &input, &signals, guest.as_ref(), timeout)?;
         if ready.signal {
             info!("signal received, exiting");
             return Ok(());
@@ -105,28 +132,46 @@ fn run(args: &Args) -> Result<(), Error> {
             display.dispatch()?;
         }
         if ready.input {
-            input.dispatch()?.into_iter().for_each(handle_input);
+            for event in input.dispatch()? {
+                handle_input(&event, &mut router, guest.as_ref())?;
+            }
+        }
+        if let Some(guest) = guest.as_ref().filter(|_| ready.guest) {
+            for event in guest.drain() {
+                if let Flow::Stop = handle_guest_event(event, &mut screen, &mut router)? {
+                    return Ok(());
+                }
+            }
+        }
+        if !display.is_flip_pending()
+            && let Some(draw) = screen.take_frame()
+        {
+            display.present(draw)?;
         }
     }
 }
 
+#[allow(clippy::struct_excessive_bools)]
 struct Ready {
     display: bool,
     input: bool,
     signal: bool,
+    guest: bool,
 }
 
 fn wait(
     display: &Display,
     input: &Input,
     signals: &UnixStream,
+    guest: Option<&Guest>,
     timeout: Option<Duration>,
 ) -> Result<Ready, Error> {
-    let mut fds = [
+    let mut fds = vec![
         PollFd::new(display, PollFlags::IN),
         PollFd::new(input, PollFlags::IN),
         PollFd::new(signals, PollFlags::IN),
     ];
+    fds.extend(guest.map(|guest| PollFd::new(guest, PollFlags::IN)));
     // A timeout too large for a Timespec is as good as none.
     let timeout = timeout.and_then(|timeout| Timespec::try_from(timeout).ok());
 
@@ -135,11 +180,15 @@ fn wait(
         Err(errno) => return Err(Error::Poll(errno)),
     }
 
-    let [display, input, signal] = fds.map(|fd| fd.revents().contains(PollFlags::IN));
+    let readable = |index: usize| {
+        fds.get(index)
+            .is_some_and(|fd| fd.revents().contains(PollFlags::IN))
+    };
     Ok(Ready {
-        display,
-        input,
-        signal,
+        display: readable(0),
+        input: readable(1),
+        signal: readable(2),
+        guest: readable(3),
     })
 }
 
@@ -153,14 +202,85 @@ fn signal_pipe() -> io::Result<UnixStream> {
     Ok(read)
 }
 
-fn handle_input(event: InputEvent) {
+fn handle_input(
+    event: &InputEvent,
+    router: &mut Router,
+    guest: Option<&Guest>,
+) -> Result<(), Error> {
     match event {
         InputEvent::Key {
             code: input::KEY_POWER,
-            pressed: true,
-        } => info!("power button pressed; interrupt menu requested"),
+            pressed,
+        } => {
+            if *pressed {
+                info!("power button pressed; interrupt menu requested");
+            }
+            return Ok(());
+        }
         InputEvent::DeviceAdded { name } => info!(name, "input device added"),
         InputEvent::DeviceRemoved { name } => info!(name, "input device removed"),
         event => debug!(?event, "input event"),
+    }
+
+    let Some(guest) = guest else {
+        return Ok(());
+    };
+    router
+        .route(event)
+        .into_iter()
+        .try_for_each(|command| guest.send(command))
+        .map_err(Error::from)
+}
+
+fn handle_guest_event(
+    event: GuestEvent,
+    screen: &mut Screen,
+    router: &mut Router,
+) -> Result<Flow, Error> {
+    match event {
+        GuestEvent::Connected { absolute_pointer } => {
+            router.set_absolute(absolute_pointer);
+            info!(absolute_pointer, "guest display connected");
+        }
+        GuestEvent::Scanout(scanout) => show(Surface::from_owned(scanout), screen, router),
+        GuestEvent::ScanoutMap(scanout) => show(Surface::from_map(&scanout), screen, router),
+        GuestEvent::Update(update) => {
+            if let Some(surface) = screen.surface_mut()
+                && let Err(error) = surface.apply(&update)
+            {
+                error!(error = %display_chain(&error), "failed to apply guest update");
+            }
+            screen.mark_dirty();
+        }
+        GuestEvent::UpdateMap => screen.mark_dirty(),
+        GuestEvent::Disabled => info!("guest display disabled"),
+        GuestEvent::Disconnected { reason: None } => {
+            info!("guest display disconnected");
+            return Ok(Flow::Stop);
+        }
+        GuestEvent::Disconnected {
+            reason: Some(reason),
+        } => return Err(Error::GuestFailed { reason }),
+    }
+    Ok(Flow::Continue)
+}
+
+/// Shows a new guest surface. A surface displayd cannot use is logged, and the
+/// last good frame stays on screen until the guest changes mode again.
+fn show(surface: Result<Surface, surface::Error>, screen: &mut Screen, router: &mut Router) {
+    match surface {
+        Ok(surface) => {
+            info!(
+                width = surface.width(),
+                height = surface.height(),
+                "guest scanout"
+            );
+            router.set_guest_size(surface.width(), surface.height());
+            screen.replace(Some(surface));
+        }
+        Err(error) => {
+            error!(error = %display_chain(&error), "cannot show guest scanout");
+            screen.replace(None);
+        }
     }
 }

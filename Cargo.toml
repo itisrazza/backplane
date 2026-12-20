@@ -4,7 +4,7 @@ members = ["host/displayd"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

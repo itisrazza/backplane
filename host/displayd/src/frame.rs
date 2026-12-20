@@ -23,6 +23,14 @@ pub struct Xrgb(pub u32);
 
 const BYTES_PER_PIXEL: usize = 4;
 
+/// A borrowed XRGB8888 image, `stride` bytes per row.
+pub struct Image<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub stride: u32,
+    pub bytes: &'a [u8],
+}
+
 /// A mapped XRGB8888 buffer that can be drawn into.
 pub struct Frame<'a> {
     width: u32,
@@ -59,6 +67,22 @@ impl<'a> Frame<'a> {
             },
             colour,
         );
+    }
+
+    /// Copies an XRGB8888 image to (`x`, `y`), clipped to the frame's bounds.
+    pub fn blit(&mut self, image: &Image, x: u32, y: u32) {
+        let left = x.min(self.width) as usize;
+        let top = y.min(self.height) as usize;
+        let width = (image.width as usize).min(self.width as usize - left);
+        let height = (image.height as usize).min(self.height as usize - top);
+        let row_bytes = width * BYTES_PER_PIXEL;
+        let image_stride = image.stride as usize;
+
+        for row in 0..height {
+            let source = &image.bytes[row * image_stride..][..row_bytes];
+            let start = (top + row) * self.pitch + left * BYTES_PER_PIXEL;
+            self.bytes[start..start + row_bytes].copy_from_slice(source);
+        }
     }
 
     /// Fills `rect`, clipped to the frame's bounds.
