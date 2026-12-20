@@ -1,17 +1,13 @@
 //! The interrupt menu's state and keyboard handling. Drawing is in `screen`.
 
+use backplane_protocol::display::Action;
+
 // evdev keycodes the menu responds to.
 const KEY_ESC: u32 = 1;
 const KEY_ENTER: u32 = 28;
 const KEY_KPENTER: u32 = 96;
 const KEY_UP: u32 = 103;
 const KEY_DOWN: u32 = 108;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    ShutDownGuest,
-    PowerOffGuest,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {

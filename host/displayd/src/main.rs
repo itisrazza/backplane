@@ -1,3 +1,4 @@
+mod control;
 mod damage;
 mod display;
 mod frame;
@@ -13,25 +14,27 @@ mod vt;
 
 use std::{
     io,
-    os::unix::net::UnixStream,
+    os::{fd::BorrowedFd, unix::net::UnixStream},
     path::PathBuf,
     process::ExitCode,
     time::{Duration, Instant},
 };
 
+use backplane_protocol::{Received, display::Update};
+use backplane_service::display_chain;
 use clap::Parser;
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
 };
-use signal_hook::consts::{SIGINT, SIGTERM};
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info};
 use tracing_subscriber::EnvFilter;
 
 use crate::{
+    control::Control,
     display::Display,
     input::{Input, InputEvent},
-    menu::{Action, Menu, Outcome},
+    menu::{Menu, Outcome},
     qemu::{Guest, GuestCommand, GuestEvent},
     routing::Router,
     screen::Screen,
@@ -49,9 +52,10 @@ struct Args {
     #[arg(long, default_value = "seat0")]
     seat: String,
 
-    /// Control socket of the `vm` process whose guest to show.
+    /// backplaned's socket. Defaults to
+    /// `$XDG_RUNTIME_DIR/backplane/backplaned.sock`.
     #[arg(long)]
-    vm: Option<PathBuf>,
+    backplaned: Option<PathBuf>,
 
     /// Exit after this many seconds. A safety net while developing.
     #[arg(long, value_parser = parse_seconds)]
@@ -64,6 +68,8 @@ fn parse_seconds(value: &str) -> Result<Duration, std::num::ParseIntError> {
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("XDG_RUNTIME_DIR is not set; pass --backplaned or run in a user session")]
+    NoRuntimeDir,
     #[error(transparent)]
     Vt(#[from] vt::Error),
     #[error(transparent)]
@@ -74,8 +80,6 @@ enum Error {
     Text(#[from] text::Error),
     #[error(transparent)]
     Guest(#[from] qemu::Error),
-    #[error("guest display session failed: {reason}")]
-    GuestFailed { reason: String },
     #[error("failed to set up signal handling")]
     Signals(#[source] io::Error),
     #[error("failed to poll for events")]
@@ -96,16 +100,13 @@ fn main() -> ExitCode {
     }
 }
 
-pub fn display_chain(error: &dyn std::error::Error) -> String {
-    std::iter::successors(Some(error), |error| error.source())
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(": ")
-}
-
-enum Flow {
-    Continue,
-    Stop,
+/// What displayd shows and where its input goes.
+struct State {
+    screen: Screen,
+    router: Router,
+    menu: Option<Menu>,
+    guest: Option<Guest>,
+    control: Control,
 }
 
 fn run(args: &Args) -> Result<(), Error> {
@@ -119,12 +120,21 @@ fn run(args: &Args) -> Result<(), Error> {
     let mut display = Display::open(&card)?;
     display.present(splash::draw)?;
 
+    let backplaned = match &args.backplaned {
+        Some(socket) => socket.clone(),
+        None => backplane_protocol::backplaned_socket(
+            &backplane_protocol::runtime_dir().ok_or(Error::NoRuntimeDir)?,
+        ),
+    };
     let mut input = Input::open(&args.seat)?;
-    let signals = signal_pipe().map_err(Error::Signals)?;
-    let guest = args.vm.as_deref().map(Guest::connect).transpose()?;
-    let mut screen = Screen::new()?;
-    let mut router = Router::new();
-    let mut menu: Option<Menu> = None;
+    let signals = backplane_service::signal_pipe().map_err(Error::Signals)?;
+    let mut state = State {
+        screen: Screen::new()?,
+        router: Router::new(),
+        menu: None,
+        guest: None,
+        control: Control::new(backplaned),
+    };
     let deadline = args.exit_after.map(|after| Instant::now() + after);
 
     loop {
@@ -133,8 +143,15 @@ fn run(args: &Args) -> Result<(), Error> {
             info!("exit-after deadline reached");
             return Ok(());
         }
+        state.control.reconnect();
+        // While backplaned is away, wake up to try again.
+        let timeout = if state.control.is_connected() {
+            timeout
+        } else {
+            Some(timeout.map_or(control::RETRY, |timeout| timeout.min(control::RETRY)))
+        };
 
-        let ready = wait(&display, &input, &signals, guest.as_ref(), timeout)?;
+        let ready = wait(&display, &input, &signals, &state, timeout)?;
         if ready.signal {
             info!("signal received, exiting");
             return Ok(());
@@ -144,18 +161,19 @@ fn run(args: &Args) -> Result<(), Error> {
         }
         if ready.input {
             for event in input.dispatch()? {
-                handle_input(&event, &mut menu, &mut screen, &mut router, guest.as_ref())?;
+                state.handle_input(&event)?;
             }
         }
-        if let Some(guest) = guest.as_ref().filter(|_| ready.guest) {
-            for event in guest.drain() {
-                if let Flow::Stop = handle_guest_event(event, &mut screen, &mut router)? {
-                    return Ok(());
-                }
-            }
+        if ready.guest {
+            state.handle_guest_events();
+        }
+        if ready.control
+            && let Some(update) = state.control.receive()
+        {
+            state.handle_update(update)?;
         }
         if !display.is_flip_pending()
-            && let Some(draw) = screen.take_frame()
+            && let Some(draw) = state.screen.take_frame()
         {
             display.present(draw)?;
         }
@@ -168,21 +186,29 @@ struct Ready {
     input: bool,
     signal: bool,
     guest: bool,
+    control: bool,
 }
 
 fn wait(
     display: &Display,
     input: &Input,
     signals: &UnixStream,
-    guest: Option<&Guest>,
+    state: &State,
     timeout: Option<Duration>,
 ) -> Result<Ready, Error> {
+    let optional: [Option<BorrowedFd>; 2] = [
+        state.guest.as_ref().map(std::os::fd::AsFd::as_fd),
+        state.control.fd(),
+    ];
     let mut fds = vec![
         PollFd::new(display, PollFlags::IN),
         PollFd::new(input, PollFlags::IN),
         PollFd::new(signals, PollFlags::IN),
     ];
-    fds.extend(guest.map(|guest| PollFd::new(guest, PollFlags::IN)));
+    let guest_index = optional[0].map(|_| fds.len());
+    fds.extend(optional[0].map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)));
+    let control_index = optional[1].map(|_| fds.len());
+    fds.extend(optional[1].map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)));
     // A timeout too large for a Timespec is as good as none.
     let timeout = timeout.and_then(|timeout| Timespec::try_from(timeout).ok());
 
@@ -191,211 +217,204 @@ fn wait(
         Err(errno) => return Err(Error::Poll(errno)),
     }
 
-    let readable = |index: usize| {
-        fds.get(index)
-            .is_some_and(|fd| fd.revents().contains(PollFlags::IN))
+    let readable = |index: Option<usize>| {
+        index.and_then(|index| fds.get(index)).is_some_and(|fd| {
+            fd.revents()
+                .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR)
+        })
     };
     Ok(Ready {
-        display: readable(0),
-        input: readable(1),
-        signal: readable(2),
-        guest: readable(3),
+        display: readable(Some(0)),
+        input: readable(Some(1)),
+        signal: readable(Some(2)),
+        guest: readable(guest_index),
+        control: readable(control_index),
     })
 }
 
-/// Returns the read end of a pipe that becomes readable on SIGINT or SIGTERM.
-fn signal_pipe() -> io::Result<UnixStream> {
-    let (read, write) = UnixStream::pair()?;
-    read.set_nonblocking(true)?;
-    for signal in [SIGINT, SIGTERM] {
-        signal_hook::low_level::pipe::register(signal, write.try_clone()?)?;
-    }
-    Ok(read)
-}
-
-fn handle_input(
-    event: &InputEvent,
-    menu: &mut Option<Menu>,
-    screen: &mut Screen,
-    router: &mut Router,
-    guest: Option<&Guest>,
-) -> Result<(), Error> {
-    match event {
-        InputEvent::Key {
-            code: input::KEY_POWER,
-            pressed,
-        } => {
-            if *pressed {
-                toggle_menu(menu, screen, router, guest)?;
+impl State {
+    fn handle_input(&mut self, event: &InputEvent) -> Result<(), Error> {
+        match event {
+            InputEvent::Key {
+                code: input::KEY_POWER,
+                pressed,
+            } => {
+                if *pressed {
+                    self.toggle_menu()?;
+                }
+                Ok(())
             }
-            Ok(())
-        }
-        InputEvent::DeviceAdded { name } => {
-            info!(name, "input device added");
-            Ok(())
-        }
-        InputEvent::DeviceRemoved { name } => {
-            info!(name, "input device removed");
-            Ok(())
-        }
-        event if menu.is_some() => {
-            menu_input(event, menu, screen, guest);
-            Ok(())
-        }
-        event => forward_input(event, router, guest),
-    }
-}
-
-/// Opening the menu takes input from the guest, so anything it holds pressed
-/// is released first.
-fn toggle_menu(
-    menu: &mut Option<Menu>,
-    screen: &mut Screen,
-    router: &mut Router,
-    guest: Option<&Guest>,
-) -> Result<(), Error> {
-    if menu.is_some() {
-        close_menu(menu, screen);
-        return Ok(());
-    }
-
-    info!("interrupt menu opened");
-    let opened = Menu::new();
-    screen.set_menu(Some(opened.view()));
-    *menu = Some(opened);
-    send_to_guest(router.release_all(), guest)
-}
-
-fn close_menu(menu: &mut Option<Menu>, screen: &mut Screen) {
-    info!("interrupt menu closed");
-    *menu = None;
-    screen.set_menu(None);
-}
-
-/// Key presses drive the menu. Releases and pointer input are dropped.
-fn menu_input(
-    event: &InputEvent,
-    menu: &mut Option<Menu>,
-    screen: &mut Screen,
-    guest: Option<&Guest>,
-) {
-    let (
-        Some(open),
-        InputEvent::Key {
-            code,
-            pressed: true,
-        },
-    ) = (menu.as_mut(), event)
-    else {
-        return;
-    };
-    match open.press(*code) {
-        Outcome::Stay => screen.set_menu(Some(open.view())),
-        Outcome::Close => close_menu(menu, screen),
-        Outcome::Run(action) => {
-            close_menu(menu, screen);
-            run_action(action, guest);
-        }
-    }
-}
-
-/// A failed action is logged rather than fatal: the menu has to keep working
-/// when the guest is misbehaving.
-fn run_action(action: Action, guest: Option<&Guest>) {
-    let Some(guest) = guest else {
-        warn!(?action, "no guest to act on");
-        return;
-    };
-    let result = match action {
-        Action::ShutDownGuest => guest.power_down(),
-        Action::PowerOffGuest => guest.power_off(),
-    };
-    match result {
-        Ok(()) => info!(?action, "interrupt menu action sent to guest"),
-        Err(error) => {
-            error!(?action, error = %display_chain(&error), "interrupt menu action failed");
-        }
-    }
-}
-
-fn forward_input(
-    event: &InputEvent,
-    router: &mut Router,
-    guest: Option<&Guest>,
-) -> Result<(), Error> {
-    debug!(?event, "input event");
-    let commands = router.route(event);
-    send_to_guest(commands, guest)
-}
-
-fn send_to_guest(commands: Vec<GuestCommand>, guest: Option<&Guest>) -> Result<(), Error> {
-    let Some(guest) = guest else {
-        return Ok(());
-    };
-    commands
-        .into_iter()
-        .try_for_each(|command| guest.send(command))
-        .map_err(Error::from)
-}
-
-fn handle_guest_event(
-    event: GuestEvent,
-    screen: &mut Screen,
-    router: &mut Router,
-) -> Result<Flow, Error> {
-    match event {
-        GuestEvent::Connected { absolute_pointer } => {
-            router.set_absolute(absolute_pointer);
-            info!(absolute_pointer, "guest display connected");
-        }
-        GuestEvent::PointerMode { absolute } => {
-            router.set_absolute(absolute);
-            info!(absolute, "guest pointer mode changed");
-        }
-        GuestEvent::Scanout(scanout) => show(Surface::from_owned(scanout), screen, router),
-        GuestEvent::ScanoutMap(scanout) => show(Surface::from_map(&scanout), screen, router),
-        GuestEvent::Update(update) => {
-            if let Some(surface) = screen.surface_mut()
-                && let Err(error) = surface.apply(&update)
-            {
-                error!(error = %display_chain(&error), "failed to apply guest update");
+            InputEvent::DeviceAdded { name } => {
+                info!(name, "input device added");
+                Ok(())
             }
-            screen.damage_guest(update.x, update.y, update.width, update.height);
+            InputEvent::DeviceRemoved { name } => {
+                info!(name, "input device removed");
+                Ok(())
+            }
+            event if self.menu.is_some() => {
+                self.menu_input(event);
+                Ok(())
+            }
+            event => {
+                debug!(?event, "input event");
+                let commands = self.router.route(event);
+                self.send_to_guest(commands)
+            }
         }
-        GuestEvent::UpdateMap {
-            x,
-            y,
-            width,
-            height,
-        } => screen.damage_guest(x, y, width, height),
-        GuestEvent::Disabled => info!("guest display disabled"),
-        GuestEvent::Disconnected { reason: None } => {
-            info!("guest display disconnected");
-            return Ok(Flow::Stop);
-        }
-        GuestEvent::Disconnected {
-            reason: Some(reason),
-        } => return Err(Error::GuestFailed { reason }),
     }
-    Ok(Flow::Continue)
-}
 
-/// Shows a new guest surface. A surface displayd cannot use is logged, and the
-/// splash is shown until the guest changes mode again.
-fn show(surface: Result<Surface, surface::Error>, screen: &mut Screen, router: &mut Router) {
-    match surface {
-        Ok(surface) => {
-            info!(
-                width = surface.width(),
-                height = surface.height(),
-                "guest scanout"
-            );
-            router.set_guest_size(surface.width(), surface.height());
-            screen.replace(Some(surface));
+    /// Opening the menu takes input from the guest, so anything it holds
+    /// pressed is released first.
+    fn toggle_menu(&mut self) -> Result<(), Error> {
+        if self.menu.is_some() {
+            self.close_menu();
+            return Ok(());
         }
-        Err(error) => {
-            error!(error = %display_chain(&error), "cannot show guest scanout");
-            screen.replace(None);
+
+        info!("interrupt menu opened");
+        let opened = Menu::new();
+        self.screen.set_menu(Some(opened.view()));
+        self.menu = Some(opened);
+        let commands = self.router.release_all();
+        self.send_to_guest(commands)
+    }
+
+    fn close_menu(&mut self) {
+        info!("interrupt menu closed");
+        self.menu = None;
+        self.screen.set_menu(None);
+    }
+
+    /// Key presses drive the menu. Releases and pointer input are dropped.
+    fn menu_input(&mut self, event: &InputEvent) {
+        let (
+            Some(open),
+            InputEvent::Key {
+                code,
+                pressed: true,
+            },
+        ) = (self.menu.as_mut(), event)
+        else {
+            return;
+        };
+        match open.press(*code) {
+            Outcome::Stay => self.screen.set_menu(Some(open.view())),
+            Outcome::Close => self.close_menu(),
+            Outcome::Run(action) => {
+                self.close_menu();
+                self.control.send(action);
+            }
+        }
+    }
+
+    fn send_to_guest(&self, commands: Vec<GuestCommand>) -> Result<(), Error> {
+        let Some(guest) = &self.guest else {
+            return Ok(());
+        };
+        commands
+            .into_iter()
+            .try_for_each(|command| guest.send(command))
+            .map_err(Error::from)
+    }
+
+    fn handle_update(&mut self, update: Received<Update>) -> Result<(), Error> {
+        match (update.message, update.fds.into_iter().next()) {
+            (Update::Foreground { vm }, Some(fd)) => {
+                info!(vm, "showing VM");
+                self.switch_guest(Some(Guest::start(UnixStream::from(fd))?));
+            }
+            (Update::Foreground { vm }, None) => {
+                error!(vm, "backplaned sent a foreground VM without its display");
+                self.switch_guest(None);
+            }
+            (Update::NoForeground, _) => {
+                info!("no VM to show");
+                self.switch_guest(None);
+            }
+        }
+        Ok(())
+    }
+
+    /// Replaces the guest being shown, starting from the splash until the new
+    /// one draws. Input state belonged to the old guest, so it starts afresh.
+    fn switch_guest(&mut self, guest: Option<Guest>) {
+        self.guest = guest;
+        self.router = Router::new();
+        self.screen.replace(None);
+    }
+
+    fn handle_guest_events(&mut self) {
+        let events = self.guest.as_ref().map(Guest::drain).unwrap_or_default();
+        for event in events {
+            if !self.handle_guest_event(event) {
+                self.switch_guest(None);
+                return;
+            }
+        }
+    }
+
+    /// Returns whether the guest's display session is still open.
+    fn handle_guest_event(&mut self, event: GuestEvent) -> bool {
+        match event {
+            GuestEvent::Connected { absolute_pointer } => {
+                self.router.set_absolute(absolute_pointer);
+                info!(absolute_pointer, "guest display connected");
+            }
+            GuestEvent::PointerMode { absolute } => {
+                self.router.set_absolute(absolute);
+                info!(absolute, "guest pointer mode changed");
+            }
+            GuestEvent::Scanout(scanout) => self.show(Surface::from_owned(scanout)),
+            GuestEvent::ScanoutMap(scanout) => self.show(Surface::from_map(&scanout)),
+            GuestEvent::Update(update) => {
+                if let Some(surface) = self.screen.surface_mut()
+                    && let Err(error) = surface.apply(&update)
+                {
+                    error!(error = %display_chain(&error), "failed to apply guest update");
+                }
+                self.screen
+                    .damage_guest(update.x, update.y, update.width, update.height);
+            }
+            GuestEvent::UpdateMap {
+                x,
+                y,
+                width,
+                height,
+            } => self.screen.damage_guest(x, y, width, height),
+            GuestEvent::Disabled => info!("guest display disabled"),
+            GuestEvent::Disconnected { reason: None } => {
+                info!("guest display disconnected");
+                return false;
+            }
+            GuestEvent::Disconnected {
+                reason: Some(reason),
+            } => {
+                error!(reason, "guest display session failed");
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Shows a new guest surface. A surface displayd cannot use is logged, and
+    /// the splash is shown until the guest changes mode again.
+    fn show(&mut self, surface: Result<Surface, surface::Error>) {
+        match surface {
+            Ok(surface) => {
+                info!(
+                    width = surface.width(),
+                    height = surface.height(),
+                    "guest scanout"
+                );
+                self.router
+                    .set_guest_size(surface.width(), surface.height());
+                self.screen.replace(Some(surface));
+            }
+            Err(error) => {
+                error!(error = %display_chain(&error), "cannot show guest scanout");
+                self.screen.replace(None);
+            }
         }
     }
 }

@@ -1,40 +1,21 @@
 use std::{
-    cell::RefCell,
     io::{self, Read, Write},
     os::{
         fd::{AsFd, BorrowedFd, OwnedFd},
         unix::net::UnixStream,
     },
-    path::{Path, PathBuf},
     sync::{Arc, mpsc},
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
-use backplane_protocol::{
-    self as protocol, Connection, Received,
-    vm::{Reply, Request},
-};
 use futures_lite::{StreamExt, future};
-use tracing::{info, warn};
+use tracing::warn;
 use zbus::{MessageStream, connection};
 
 use super::listener::{ConsoleProxy, KeyboardProxy, LISTENER_PATH, Listener, MouseProxy, UnixMap};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("failed to connect to the vm socket {path}")]
-    Connect {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("vm request failed")]
-    Protocol(#[from] protocol::Error),
-    #[error("vm refused {request:?}: {reason}")]
-    Refused { request: Request, reason: String },
-    #[error("vm answered {request:?} with {reply:?}")]
-    UnexpectedReply { request: Request, reply: Reply },
     #[error("failed to set up the D-Bus display socket")]
     Socket(#[source] io::Error),
     #[error("failed to start the guest display thread")]
@@ -139,7 +120,6 @@ impl Notifier {
 
 /// A connection to one QEMU instance's D-Bus display, driven on its own thread.
 pub struct Guest {
-    control: RefCell<Connection>,
     commands: async_channel::Sender<GuestCommand>,
     events: mpsc::Receiver<GuestEvent>,
     wake: UnixStream,
@@ -147,21 +127,9 @@ pub struct Guest {
 }
 
 impl Guest {
-    /// Asks the guest's `vm` process, at `vm_socket`, for a peer-to-peer D-Bus
-    /// display connection.
-    pub fn connect(vm_socket: &Path) -> Result<Self, Error> {
-        let connect_error = |source| Error::Connect {
-            path: vm_socket.to_owned(),
-            source,
-        };
-        let stream = UnixStream::connect(vm_socket).map_err(connect_error)?;
-        stream
-            .set_read_timeout(Some(REPLY_TIMEOUT))
-            .map_err(connect_error)?;
-        let mut control = Connection::new(stream);
-        let ours = open_display(&mut control)?;
-        info!(vm = %vm_socket.display(), "vm opened a guest display connection");
-
+    /// Starts a session on `socket`, a peer-to-peer D-Bus display connection
+    /// to QEMU.
+    pub fn start(socket: UnixStream) -> Result<Self, Error> {
         let (wake, wake_writer) = UnixStream::pair().map_err(Error::Socket)?;
         wake.set_nonblocking(true).map_err(Error::Socket)?;
         wake_writer.set_nonblocking(true).map_err(Error::Socket)?;
@@ -175,11 +143,10 @@ impl Guest {
 
         let thread = thread::Builder::new()
             .name("guest-display".into())
-            .spawn(move || run(ours, &notifier, &command_receiver))
+            .spawn(move || run(socket, &notifier, &command_receiver))
             .map_err(Error::Thread)?;
 
         Ok(Self {
-            control: RefCell::new(control),
             commands,
             events,
             wake,
@@ -189,24 +156,6 @@ impl Guest {
 
     pub fn send(&self, command: GuestCommand) -> Result<(), Error> {
         self.commands.try_send(command).map_err(|_| Error::Closed)
-    }
-
-    /// Asks the guest to shut down, as if its power button were pressed.
-    pub fn power_down(&self) -> Result<(), Error> {
-        self.expect_done(Request::PowerDown)
-    }
-
-    /// Stops the guest immediately.
-    pub fn power_off(&self) -> Result<(), Error> {
-        self.expect_done(Request::PowerOff)
-    }
-
-    fn expect_done(&self, request: Request) -> Result<(), Error> {
-        let received = send_request(&mut self.control.borrow_mut(), request.clone())?;
-        match received.message {
-            Reply::Done => Ok(()),
-            reply => Err(Error::UnexpectedReply { request, reply }),
-        }
     }
 
     /// Takes the events that have arrived. Call when the guest fd is readable.
@@ -223,32 +172,11 @@ impl AsFd for Guest {
     }
 }
 
-/// How long to wait for `vm` to answer, so a stuck VM cannot freeze displayd.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
-
-fn send_request(control: &mut Connection, request: Request) -> Result<Received<Reply>, Error> {
-    control.send(&request, &[])?;
-    let received = control.receive::<Reply>()?;
-    match received.message {
-        Reply::Failed { reason } => Err(Error::Refused { request, reason }),
-        _ => Ok(received),
-    }
-}
-
-fn open_display(control: &mut Connection) -> Result<UnixStream, Error> {
-    let received = send_request(control, Request::OpenDisplay)?;
-    match (received.message, received.fds.into_iter().next()) {
-        (Reply::Display, Some(fd)) => Ok(UnixStream::from(fd)),
-        (reply, _) => Err(Error::UnexpectedReply {
-            request: Request::OpenDisplay,
-            reply,
-        }),
-    }
-}
-
 fn run(socket: UnixStream, notifier: &Notifier, commands: &async_channel::Receiver<GuestCommand>) {
     let result = zbus::block_on(session(socket, notifier, commands));
-    let reason = result.err().map(|error| crate::display_chain(&error));
+    let reason = result
+        .err()
+        .map(|error| backplane_service::display_chain(&error));
     // Nobody is left to tell if the main thread has gone.
     let _ = notifier.send(GuestEvent::Disconnected { reason });
 }
