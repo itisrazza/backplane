@@ -18,7 +18,7 @@
   - Guests larger than the panel are cropped to the top-left, and the pointer can move into the hidden area.
   - Scrolling is untested.
   - Copy only damaged regions instead of the whole frame.
-  - Pick the DRM device automatically; venus has its panel on `card1`.
+  - Pick the DRM device by its connected panel, or from configuration. displayd uses the first card for now.
 
 ### 3. backplaned, supervisord, and vm
 

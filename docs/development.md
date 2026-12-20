@@ -37,7 +37,7 @@ Development happens on the target laptop, running NixOS. Once the shape of the h
 3. Make sure your user can open `/dev/dri/card*` and `/dev/input/event*` (the `video` and `input` groups), or run as root.
 4. Start `displayd` from a TTY, for example with `just displayd --exit-after 30`.
 
-Started from a TTY, `displayd` switches the VT to graphics mode and restores it on exit. Started over SSH, it leaves the console alone. Use `--card` to pick a different DRM device.
+Started from a TTY, `displayd` switches the VT to graphics mode and restores it on exit. Started over SSH, it leaves the console alone. It drives the first DRM card in `/dev/dri`; use `--card` to pick a different one.
 
 ### Showing a guest
 

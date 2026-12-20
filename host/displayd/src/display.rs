@@ -1,5 +1,5 @@
 use std::{
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     io,
     os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
@@ -25,6 +25,14 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("failed to list DRM devices in {path}")]
+    ListCards {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no DRM cards found in {path}")]
+    NoCard { path: PathBuf },
     #[error("failed to become DRM master on {path}; is another display server running?")]
     NotMaster {
         path: PathBuf,
@@ -234,6 +242,34 @@ impl Drop for Display {
             }
         }
     }
+}
+
+const DRI_DIR: &str = "/dev/dri";
+
+/// The lowest-numbered card in /dev/dri.
+// TODO: choose a card with a connected panel, or let configuration pick one.
+pub fn first_card() -> Result<PathBuf, Error> {
+    let dir = Path::new(DRI_DIR);
+    let list_error = |source| Error::ListCards {
+        path: dir.to_owned(),
+        source,
+    };
+    let entries = fs::read_dir(dir)
+        .map_err(list_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(list_error)?;
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let number = name.to_str()?.strip_prefix("card")?.parse::<u32>().ok()?;
+            Some((number, entry.path()))
+        })
+        .min_by_key(|&(number, _)| number)
+        .map(|(_, path)| path)
+        .ok_or_else(|| Error::NoCard {
+            path: dir.to_owned(),
+        })
 }
 
 fn connector_name(info: &connector::Info) -> String {

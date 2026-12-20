@@ -40,9 +40,9 @@ use crate::{
 /// Backplane's compositor: owns the display and input devices.
 #[derive(Parser)]
 struct Args {
-    /// DRM device to drive.
-    #[arg(long, default_value = "/dev/dri/card0")]
-    card: PathBuf,
+    /// DRM device to drive. Defaults to the first card in /dev/dri.
+    #[arg(long)]
+    card: Option<PathBuf>,
 
     /// libinput seat to take input devices from.
     #[arg(long, default_value = "seat0")]
@@ -111,7 +111,11 @@ fn run(args: &Args) -> Result<(), Error> {
     // Declared first so it is dropped last, after the display is restored.
     let _graphics_mode = vt::GraphicsMode::enter_if_vt()?;
 
-    let mut display = Display::open(&args.card)?;
+    let card = match &args.card {
+        Some(card) => card.clone(),
+        None => display::first_card()?,
+    };
+    let mut display = Display::open(&card)?;
     display.present(splash::draw)?;
 
     let mut input = Input::open(&args.seat)?;
