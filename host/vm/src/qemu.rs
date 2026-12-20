@@ -1,0 +1,129 @@
+use std::{
+    ffi::{OsStr, OsString},
+    os::unix::ffi::{OsStrExt, OsStringExt},
+    path::Path,
+};
+
+use backplane_config::{
+    Audio, AudioModel, Definition, Disk, DiskInterface, Display, Machine, Network, NicModel, Rtc,
+};
+
+pub fn program(machine: Machine) -> &'static str {
+    match machine {
+        Machine::Pc => "qemu-system-i386",
+    }
+}
+
+/// QEMU's arguments for `definition`, with its QMP server at `qmp`.
+pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
+    [
+        vec![os("-name"), escape(OsStr::new(&definition.name))],
+        strings(&["-enable-kvm", "-M", machine(definition.machine)]),
+        vec![os("-m"), OsString::from(definition.memory.to_string())],
+        display(definition.display),
+        strings(&["-display", "dbus,p2p=yes"]),
+        vec![os("-qmp"), qmp_server(qmp)],
+        strings(&["-usb", "-device", "usb-tablet"]),
+        strings(&["-rtc", rtc(definition.rtc)]),
+        definition.disks.iter().flat_map(disk).collect(),
+        network(definition.network.as_ref()),
+        definition.audio.as_ref().map(audio).unwrap_or_default(),
+        definition.extra_args.iter().map(OsString::from).collect(),
+    ]
+    .concat()
+}
+
+fn os(value: &str) -> OsString {
+    OsString::from(value)
+}
+
+fn strings(values: &[&str]) -> Vec<OsString> {
+    values.iter().copied().map(os).collect()
+}
+
+/// QEMU splits option values on commas; a literal comma is written twice.
+fn escape(value: &OsStr) -> OsString {
+    let escaped = value
+        .as_bytes()
+        .iter()
+        .fold(Vec::new(), |mut bytes, &byte| {
+            bytes.push(byte);
+            if byte == b',' {
+                bytes.push(b',');
+            }
+            bytes
+        });
+    OsString::from_vec(escaped)
+}
+
+fn joined(parts: &[&OsStr]) -> OsString {
+    parts.iter().fold(OsString::new(), |mut joined, part| {
+        joined.push(part);
+        joined
+    })
+}
+
+fn machine(machine: Machine) -> &'static str {
+    match machine {
+        Machine::Pc => "pc",
+    }
+}
+
+fn display(display: Display) -> Vec<OsString> {
+    match display {
+        Display::Std => strings(&["-vga", "std"]),
+        Display::Cirrus => strings(&["-vga", "cirrus"]),
+        Display::Bochs => strings(&["-vga", "none", "-device", "bochs-display"]),
+    }
+}
+
+fn qmp_server(path: &Path) -> OsString {
+    joined(&[
+        OsStr::new("unix:"),
+        &escape(path.as_os_str()),
+        OsStr::new(",server=on,wait=off"),
+    ])
+}
+
+fn rtc(rtc: Rtc) -> &'static str {
+    match rtc {
+        Rtc::Localtime => "base=localtime",
+        Rtc::Utc => "base=utc",
+    }
+}
+
+fn disk(disk: &Disk) -> Vec<OsString> {
+    let interface = match disk.interface {
+        DiskInterface::Ide => ",if=ide",
+    };
+    vec![
+        os("-drive"),
+        joined(&[
+            OsStr::new("file="),
+            &escape(disk.path.as_os_str()),
+            OsStr::new(interface),
+        ]),
+    ]
+}
+
+fn network(network: Option<&Network>) -> Vec<OsString> {
+    let Some(network) = network else {
+        return strings(&["-nic", "none"]);
+    };
+    let model = match network.model {
+        NicModel::Rtl8139 => "user,model=rtl8139",
+        NicModel::Ne2kIsa => "user,model=ne2k_isa",
+        NicModel::E1000 => "user,model=e1000",
+    };
+    strings(&["-nic", model])
+}
+
+// TODO: send guest audio to the host's sound device. How several VMs share it
+// is an open question, so for now the guest gets a sound card and silence.
+fn audio(audio: &Audio) -> Vec<OsString> {
+    let device = match audio.model {
+        AudioModel::Sb16 => "sb16,audiodev=snd",
+        AudioModel::Ac97 => "AC97,audiodev=snd",
+    };
+    strings(&["-audiodev", "none,id=snd", "-device", device])
+}

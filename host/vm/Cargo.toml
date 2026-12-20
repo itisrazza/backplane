@@ -1,0 +1,20 @@
+[package]
+name = "vm"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+backplane-config = { path = "../lib/backplane-config" }
+backplane-protocol = { path = "../protocol" }
+backplane-qmp = { path = "../lib/backplane-qmp" }
+clap = { version = "4.6.10", features = ["derive"] }
+rustix = { version = "1.1.6", features = ["event", "process"] }
+signal-hook = "0.4.6"
+thiserror = "2.0.21"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[lints]
+workspace = true

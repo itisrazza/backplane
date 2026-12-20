@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["host/displayd", "host/lib/backplane-config", "host/lib/backplane-qmp", "host/protocol"]
+members = ["host/displayd", "host/lib/backplane-config", "host/lib/backplane-qmp", "host/protocol", "host/vm"]
 
 [workspace.package]
 edition = "2024"
