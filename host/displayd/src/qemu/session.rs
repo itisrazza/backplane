@@ -9,14 +9,12 @@ use std::{
     thread::{self, JoinHandle},
 };
 
+use backplane_qmp::{self as qmp, Qmp};
 use futures_lite::{StreamExt, future};
 use tracing::{info, warn};
 use zbus::{MessageStream, connection};
 
-use super::{
-    listener::{ConsoleProxy, KeyboardProxy, LISTENER_PATH, Listener, MouseProxy, UnixMap},
-    qmp::{self, Qmp},
-};
+use super::listener::{ConsoleProxy, KeyboardProxy, LISTENER_PATH, Listener, MouseProxy, UnixMap};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

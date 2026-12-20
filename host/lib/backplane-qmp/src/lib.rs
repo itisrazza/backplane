@@ -1,3 +1,5 @@
+//! A minimal synchronous client for QEMU's QMP.
+
 use std::{
     io::{self, BufRead, BufReader, IoSlice, Write},
     mem::MaybeUninit,
@@ -93,6 +95,11 @@ pub struct Qmp {
 }
 
 impl Qmp {
+    /// Connects to the QMP socket at `path` and negotiates capabilities.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the socket cannot be reached or QEMU's greeting is not QMP.
     pub fn connect(path: &Path) -> Result<Self, Error> {
         let stream = UnixStream::connect(path).map_err(|source| Error::Connect {
             path: path.to_owned(),
@@ -107,6 +114,10 @@ impl Qmp {
     }
 
     /// Hands `socket` to QEMU as a peer-to-peer D-Bus display client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command.
     pub fn add_dbus_display_client(&mut self, socket: BorrowedFd) -> Result<(), Error> {
         const FD_NAME: &str = "displayd";
         self.execute_with_fd("getfd", &GetFd { fdname: FD_NAME }, socket)?;
@@ -120,11 +131,28 @@ impl Qmp {
     }
 
     /// Presses the guest's ACPI power button.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command.
     pub fn system_powerdown(&mut self) -> Result<(), Error> {
         self.execute::<()>("system_powerdown", None)
     }
 
+    /// Hard resets the guest.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command.
+    pub fn system_reset(&mut self) -> Result<(), Error> {
+        self.execute::<()>("system_reset", None)
+    }
+
     /// Stops QEMU at once.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command.
     pub fn quit(&mut self) -> Result<(), Error> {
         self.execute::<()>("quit", None)
     }

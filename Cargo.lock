@@ -110,6 +110,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "backplane-qmp"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -228,6 +238,7 @@ name = "displayd"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "backplane-qmp",
  "clap",
  "drm",
  "futures-lite",

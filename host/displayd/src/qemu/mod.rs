@@ -2,7 +2,6 @@
 
 mod keymap;
 mod listener;
-mod qmp;
 mod session;
 
 pub use session::{Error, Guest, GuestCommand, GuestEvent, ScanoutMap, ScanoutOwned, Update};

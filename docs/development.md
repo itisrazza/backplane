@@ -8,6 +8,7 @@
 | `host/backplaned/` | Main service |
 | `host/displayd/` | Compositor |
 | `host/lib/backplane-config/` | VM definitions, shared by the host services |
+| `host/lib/backplane-qmp/` | QMP client for talking to QEMU |
 | `host/protocol/` | Messages between the host services |
 | `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
