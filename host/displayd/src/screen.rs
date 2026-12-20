@@ -1,4 +1,5 @@
 use crate::{
+    damage::Damage,
     frame::{Frame, Image, Rect, Xrgb},
     menu, splash,
     surface::Surface,
@@ -20,7 +21,9 @@ pub struct Screen {
     surface: Option<Surface>,
     menu: Option<menu::View>,
     font: Font,
-    dirty: bool,
+    damage: Damage,
+    /// What the last frame drew. With two buffers, the one drawn next missed it.
+    previous: Damage,
 }
 
 impl Screen {
@@ -29,37 +32,43 @@ impl Screen {
             surface: None,
             menu: None,
             font: Font::new()?,
-            dirty: false,
+            damage: Damage::None,
+            previous: Damage::Full,
         })
     }
 
     pub fn replace(&mut self, surface: Option<Surface>) {
         self.surface = surface;
-        self.dirty = true;
+        self.damage = Damage::Full;
     }
 
     pub fn surface_mut(&mut self) -> Option<&mut Surface> {
         self.surface.as_mut()
     }
 
-    pub fn set_menu(&mut self, menu: Option<menu::View>) {
-        self.menu = menu;
-        self.dirty = true;
+    /// Notes that the guest changed this area of its surface. Areas outside the
+    /// surface are clipped.
+    pub fn damage_guest(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        if let Some(surface) = &self.surface {
+            self.damage.add(surface.clip(x, y, width, height));
+        }
     }
 
-    pub fn mark_dirty(&mut self) {
-        self.dirty = true;
+    pub fn set_menu(&mut self, menu: Option<menu::View>) {
+        self.menu = menu;
+        self.damage = Damage::Full;
     }
 
     /// Returns a drawing function when there is something new to show.
     pub fn take_frame(&mut self) -> Option<impl FnOnce(&mut Frame) + '_> {
-        if !self.dirty {
+        if self.damage.is_none() {
             return None;
         }
-        self.dirty = false;
+        let region = self.damage.union(&self.previous);
+        self.previous = std::mem::take(&mut self.damage);
         Some(move |frame: &mut Frame| {
             match &self.surface {
-                Some(surface) => draw_guest(frame, surface),
+                Some(surface) => draw_guest(frame, surface, &region),
                 None => splash::draw(frame),
             }
             if let Some(menu) = &self.menu {
@@ -69,18 +78,27 @@ impl Screen {
     }
 }
 
-/// Draws the guest centred, letterboxed when it is smaller than the panel.
-fn draw_guest(frame: &mut Frame, surface: &Surface) {
-    frame.fill(LETTERBOX);
+/// Draws the damaged parts of the guest, centred and letterboxed when it is
+/// smaller than the panel.
+fn draw_guest(frame: &mut Frame, surface: &Surface, region: &Damage) {
     let image = Image {
         width: surface.width(),
         height: surface.height(),
         stride: surface.stride(),
         bytes: surface.bytes(),
     };
-    let x = frame.width().saturating_sub(image.width) / 2;
-    let y = frame.height().saturating_sub(image.height) / 2;
-    frame.blit(&image, x, y);
+    let left = frame.width().saturating_sub(image.width) / 2;
+    let top = frame.height().saturating_sub(image.height) / 2;
+    match region {
+        Damage::None => {}
+        Damage::Full => {
+            frame.fill(LETTERBOX);
+            frame.blit(&image, left, top);
+        }
+        Damage::Rects(rects) => rects
+            .iter()
+            .for_each(|&rect| frame.blit(&image.crop(rect), left + rect.x, top + rect.y)),
+    }
 }
 
 /// Draws the menu as a bordered panel in the middle of the frame.

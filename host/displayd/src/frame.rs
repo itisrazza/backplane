@@ -31,6 +31,21 @@ pub struct Image<'a> {
     pub bytes: &'a [u8],
 }
 
+impl<'a> Image<'a> {
+    /// The part of the image inside `rect`, clipped to its bounds.
+    pub fn crop(&self, rect: Rect) -> Image<'a> {
+        let x = rect.x.min(self.width);
+        let y = rect.y.min(self.height);
+        let start = y as usize * self.stride as usize + x as usize * BYTES_PER_PIXEL;
+        Image {
+            width: rect.width.min(self.width - x),
+            height: rect.height.min(self.height - y),
+            stride: self.stride,
+            bytes: self.bytes.get(start..).unwrap_or_default(),
+        }
+    }
+}
+
 /// A mapped XRGB8888 buffer that can be drawn into.
 pub struct Frame<'a> {
     width: u32,

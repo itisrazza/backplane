@@ -1,3 +1,4 @@
+mod damage;
 mod display;
 mod frame;
 mod input;
@@ -359,9 +360,14 @@ fn handle_guest_event(
             {
                 error!(error = %display_chain(&error), "failed to apply guest update");
             }
-            screen.mark_dirty();
+            screen.damage_guest(update.x, update.y, update.width, update.height);
         }
-        GuestEvent::UpdateMap => screen.mark_dirty(),
+        GuestEvent::UpdateMap {
+            x,
+            y,
+            width,
+            height,
+        } => screen.damage_guest(x, y, width, height),
         GuestEvent::Disabled => info!("guest display disabled"),
         GuestEvent::Disconnected { reason: None } => {
             info!("guest display disconnected");

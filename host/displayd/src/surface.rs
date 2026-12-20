@@ -3,7 +3,10 @@ use std::{ffi::c_void, io, os::fd::OwnedFd, ptr::NonNull};
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
 use tracing::error;
 
-use crate::qemu::{ScanoutMap, ScanoutOwned, Update};
+use crate::{
+    frame::Rect,
+    qemu::{ScanoutMap, ScanoutOwned, Update},
+};
 
 // pixman format codes for the 32-bit layouts that match XRGB8888 in memory.
 const PIXMAN_X8R8G8B8: u32 = 0x2002_0888;
@@ -156,20 +159,34 @@ impl Surface {
         }
     }
 
+    /// Clips an area the guest reports, which may be negative or overhang,
+    /// to the surface's bounds.
+    pub fn clip(&self, x: i32, y: i32, width: i32, height: i32) -> Rect {
+        let x = x.max(0).unsigned_abs().min(self.width);
+        let y = y.max(0).unsigned_abs().min(self.height);
+        Rect {
+            x,
+            y,
+            width: width.max(0).unsigned_abs().min(self.width - x),
+            height: height.max(0).unsigned_abs().min(self.height - y),
+        }
+    }
+
     /// Copies an inline update into the surface, clipped to its bounds.
     ///
     /// Mapped surfaces share memory with the guest and need no copy, so
     /// updates for them are ignored.
     pub fn apply(&mut self, update: &Update) -> Result<(), Error> {
         check_format(update.pixman_format)?;
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = self.clip(update.x, update.y, update.width, update.height);
         let Pixels::Owned(bytes) = &mut self.pixels else {
             return Ok(());
         };
-
-        let x = update.x.max(0).unsigned_abs().min(self.width);
-        let y = update.y.max(0).unsigned_abs().min(self.height);
-        let width = update.width.max(0).unsigned_abs().min(self.width - x);
-        let height = update.height.max(0).unsigned_abs().min(self.height - y);
 
         let needed = needed_bytes(width, height, update.stride);
         if update.data.len() < needed {

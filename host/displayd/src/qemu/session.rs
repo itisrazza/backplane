@@ -79,8 +79,13 @@ pub enum GuestEvent {
     Scanout(ScanoutOwned),
     ScanoutMap(ScanoutMap),
     Update(Update),
-    /// Shared scanout memory has changed.
-    UpdateMap,
+    /// Shared scanout memory has changed in this area.
+    UpdateMap {
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+    },
     Disabled,
     Disconnected {
         reason: Option<String>,

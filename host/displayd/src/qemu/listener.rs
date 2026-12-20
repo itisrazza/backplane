@@ -153,7 +153,15 @@ impl UnixMap {
         )
     }
 
-    fn update_map(&self, _x: i32, _y: i32, _width: i32, _height: i32) -> fdo::Result<()> {
-        forward(&self.notifier, GuestEvent::UpdateMap)
+    fn update_map(&self, x: i32, y: i32, width: i32, height: i32) -> fdo::Result<()> {
+        forward(
+            &self.notifier,
+            GuestEvent::UpdateMap {
+                x,
+                y,
+                width,
+                height,
+            },
+        )
     }
 }
