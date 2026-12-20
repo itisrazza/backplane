@@ -1,0 +1,12 @@
+version = 1
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 Rareș Nistor"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = "host/displayd/src/qemu/keymap.rs"
+precedence = "override"
+SPDX-FileCopyrightText = "keycodemapdb contributors"
+SPDX-License-Identifier = "BSD-3-Clause"
