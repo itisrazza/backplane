@@ -19,7 +19,7 @@ The virtual hardware a guest sees. Each guest gets devices from its own era, so 
 
 ## Guest services
 
-A small program running inside the guest, connecting it to Backplane.
+A small program running inside a [hardware VM](architecture.md#vm-classes), connecting it to Backplane. Portable VMs have none, so with one in the foreground the power button always opens the interrupt menu.
 
 - Answers heartbeats, so Backplane knows the guest is responsive. A responsive guest gets the [power button](interrupt-menu.md#later-responsive-guests-get-the-power-button) directly.
 - Offers **Switch to…** and **Settings** from inside the guest: a tray icon, like Boot Camp's on Windows, and a Control Panel entry, like Advanced Startup on Windows 8 and later.
@@ -27,7 +27,7 @@ A small program running inside the guest, connecting it to Backplane.
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
-- Only the running [hardware VM](architecture.md#vm-classes) receives pass-through devices. Portable VMs get emulated devices only.
+- The running [hardware VM](architecture.md#vm-classes) receives pass-through devices. A device can be redirected from it to a portable VM by hand.
 - `backplaned` decides which devices the hardware VM gets, based on configured policy.
 - Keyboards and mice are never passed through. See [input](input.md#usb-keyboards-and-mice).
 - Bluetooth controllers on laptops are usually USB devices, so a whole controller can be passed to one guest. Only one owner at a time: a guest or the host.

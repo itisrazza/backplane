@@ -44,13 +44,19 @@ The parent process of one QEMU instance. It launches QEMU, holds its QMP connect
 
 ## VM classes
 
-| | Hardware VM | Portable VM |
-|---|---|---|
-| Pass-through (USB, serial, Bluetooth) | Yes | No, emulated devices only |
-| Running at once | One at a time | Any number |
-| Outside access | Through the host | Through the management VM |
+| | Hardware VM | Portable VM | Management VM |
+|---|---|---|---|
+| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand from the hardware VM | No |
+| Running at once | One at a time | Any number | One, started on demand |
+| Integration ([guest services](guest-platform.md#guest-services)) | Yes | No | Not applicable |
+| Outside access | Through the host | Through the management VM | The [control API](management-vm.md#control-api) only |
+| Shown on screen | Yes | Yes, by switching to it | Yes, through **Settings** |
 
-Hardware VMs are the dual-boot case: starting a different hardware VM means the running one shuts down first. Portable VMs run independently of each other and of the hardware VM.
+Hardware VMs are the dual-boot case: the machine's primary OS, integrated as closely as Backplane can manage. Starting a different hardware VM means the running one shuts down first.
+
+Portable VMs are ordinary VMs, as in VirtualBox or VMware. You can switch to one and use it with the panel, keyboard, and pointer, but it gets no closer integration. They are stored in standard formats, so they can be copied to or from other QEMU/KVM hosts, such as libvirt ones, and run independently of each other and of the hardware VM.
+
+The [management VM](management-vm.md) is part of Backplane itself. It is the only VM that can use the control API.
 
 ## Failure isolation
 

@@ -24,7 +24,7 @@
 - `vm` launches and parents QEMU; `supervisord` keeps the services running.
 - `backplaned` owns configuration and the VM class rules.
 - One hardware VM plus portable VMs running at once, switchable from the interrupt menu.
-- USB pass-through policy for the hardware VM.
+- USB pass-through policy for the hardware VM, and redirecting a device to a portable VM by hand.
 
 ### 4. Management VM
 

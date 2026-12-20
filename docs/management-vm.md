@@ -35,7 +35,7 @@ There is no generic command execution and no file access. Anything the UI needs 
 
 ## Outside access for portable VMs
 
-[Portable VMs](architecture.md#vm-classes) have no pass-through devices and no direct path to the host's network. Their access to the outside world goes through the management VM. What that covers, and how it fits with keeping the management VM light, is an [open question](roadmap.md#open-questions).
+[Portable VMs](architecture.md#vm-classes) have only the devices redirected to them by hand, and no direct path to the host's network. Their access to the outside world goes through the management VM. What that covers, and how it fits with keeping the management VM light, is an [open question](roadmap.md#open-questions).
 
 ## What it configures
 
