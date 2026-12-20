@@ -238,7 +238,7 @@ name = "displayd"
 version = "0.1.0"
 dependencies = [
  "async-channel",
- "backplane-qmp",
+ "backplane-protocol",
  "clap",
  "drm",
  "futures-lite",

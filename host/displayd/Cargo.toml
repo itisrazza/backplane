@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 async-channel = "2.5.0"
-backplane-qmp = { version = "0.1.0", path = "../lib/backplane-qmp" }
+backplane-protocol = { version = "0.1.0", path = "../protocol" }
 clap = { version = "4.6.10", features = ["derive"] }
 drm = "0.15.0"
 futures-lite = "2.7.0"

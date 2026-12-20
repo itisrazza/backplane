@@ -49,9 +49,9 @@ struct Args {
     #[arg(long, default_value = "seat0")]
     seat: String,
 
-    /// QMP socket of a QEMU started with `-display dbus,p2p=yes` to show.
+    /// Control socket of the `vm` process whose guest to show.
     #[arg(long)]
-    qmp: Option<PathBuf>,
+    vm: Option<PathBuf>,
 
     /// Exit after this many seconds. A safety net while developing.
     #[arg(long, value_parser = parse_seconds)]
@@ -121,7 +121,7 @@ fn run(args: &Args) -> Result<(), Error> {
 
     let mut input = Input::open(&args.seat)?;
     let signals = signal_pipe().map_err(Error::Signals)?;
-    let guest = args.qmp.as_deref().map(Guest::connect).transpose()?;
+    let guest = args.vm.as_deref().map(Guest::connect).transpose()?;
     let mut screen = Screen::new()?;
     let mut router = Router::new();
     let mut menu: Option<Menu> = None;
