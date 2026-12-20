@@ -9,6 +9,17 @@ The interrupt menu is the one place where Backplane shows itself after boot. It 
 - While it is open, input goes to the menu instead of the foreground VM. Keys and buttons the guest was holding are released when it opens.
 - Up and Down move between items, Enter chooses one, and Escape goes back. Pointer input is ignored for now.
 
+### Later: responsive guests get the power button
+
+Once guest services run inside the VM, the power button goes to a healthy guest the way it would on real hardware, and the menu becomes the fallback:
+
+1. If guest services have not started in the foreground VM, show the menu.
+2. Otherwise, send them a heartbeat.
+3. If they do not reply before a timeout, show the menu.
+4. If they reply, send the guest an ACPI power-button event (as **Shut down guest** does) and show no menu.
+
+How to reach the menu while a responsive guest takes the power button is an [open question](roadmap.md#open-questions).
+
 ## Items
 
 | Item | Action |
