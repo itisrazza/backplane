@@ -13,6 +13,12 @@
 - Takes KMS, shows the splash, and switches to the guest's first frame.
 - Reads input through libinput with exclusive grabs, and forwards it to the guest.
 - Power button opens a basic interrupt menu: Resume, Shut down guest, Power off guest.
+- Shows a QEMU guest through its D-Bus display and forwards input. Working on venus with Windows XP.
+- Follow-ups from testing:
+  - Guests larger than the panel are cropped to the top-left, and the pointer can move into the hidden area.
+  - Scrolling is untested.
+  - Copy only damaged regions instead of the whole frame.
+  - Pick the DRM device automatically; venus has its panel on `card1`.
 
 ### 3. backplaned, supervisord, and vm
 
