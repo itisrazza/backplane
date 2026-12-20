@@ -1,0 +1,63 @@
+# Guest platform
+
+The virtual hardware a guest sees. Each guest gets devices from its own era, so its built-in drivers work where possible.
+
+## Windows XP
+
+| Area | Device | Notes |
+|---|---|---|
+| Machine | i440FX/PIIX (`-M pc`) | The chipset XP knows best |
+| Firmware | SeaBIOS | No boot menu, no POST text |
+| Storage | IDE | XP has no built-in AHCI driver. SP2 or later is needed for disks over 137 GB |
+| Display | `VGA` / `bochs-display` | See [display](display.md#native-resolution) |
+| Pointer | `usb-tablet` | Absolute positioning with no driver |
+| Keyboard | PS/2 | Fed by the compositor |
+| USB | EHCI with UHCI companions | XP has no xHCI driver. USB 3 devices run at USB 2 speed |
+| Network | RTL8139 | Built-in driver. See [networking](#networking) |
+| Audio | AC'97 | |
+| Memory | Up to 3.5 GB | 32-bit XP cannot use more without PAE tricks |
+
+## USB pass-through
+
+- Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
+- The supervisor decides which VM gets a device, based on configured policy.
+- Keyboards and mice are never passed through. See [input](input.md#usb-keyboards-and-mice).
+- Bluetooth controllers on laptops are usually USB devices, so a whole controller can be passed to one guest. Only one owner at a time: a guest or the host.
+
+## Serial
+
+Host serial ports can be passed through as QEMU character devices.
+
+## Networking
+
+The host owns the network interfaces, wired and wireless.
+
+- Wireless client interfaces cannot be bridged at layer 2, so guests are routed or NATed rather than bridged.
+- The host firewalls guests by default. An unpatched XP machine should not sit directly on any network.
+
+### Phase 1
+
+The guest sees a wired NIC (RTL8139) with a working connection. Nothing about the real network is visible to it.
+
+### Later: network shim driver
+
+A paravirtual network driver for XP that shows the host's real network in XP's own UI:
+
+- Visible network names, signal strength, and security type, through the NDIS 802.11 OIDs that Wireless Zero Configuration reads.
+- Joining a network from XP asks the host to join it.
+
+This needs an NDIS 5.1 miniport built with WDK 7.1, the last driver kit that targets XP.
+
+## Audio
+
+QEMU sends guest audio to the host's sound device. How several running VMs share the speakers is an [open question](roadmap.md#open-questions).
+
+## Time and power
+
+- The guest's clock uses local time (`-rtc base=localtime`), as Windows expects.
+- After the host resumes from suspend, guest clocks are resynchronised.
+- Laptop state that matters to the guest (battery level, lid) is forwarded where QEMU can emulate it.
+
+## Windows 7
+
+Later. Windows 7 brings built-in AHCI support and a newer driver model, so its device set will differ from XP's.
