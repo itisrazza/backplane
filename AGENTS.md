@@ -1,0 +1,31 @@
+# Agent guidance
+
+Backplane runs old operating systems in VMs on modern hardware, aiming to be indistinguishable from running them natively. Read [docs/overview.md](docs/overview.md) first; [docs/architecture.md](docs/architecture.md) and [docs/development.md](docs/development.md) cover the components, repository layout, and how to build and run.
+
+## Working on the code
+
+- Host services live in `host/` and are written in Rust, in one Cargo workspace.
+- Run `just check` (rustfmt and clippy pedantic, warnings as errors) before committing. `just build` builds the workspace.
+- Run `uvx reuse lint` after adding or vendoring files.
+- Prefer returned errors with specific `thiserror` types; never ignore an error silently. Log with `tracing` fields rather than interpolated strings.
+- Tests come after the initial buildout of each component. Prefer table-driven tests of behaviour, starting with pure logic (input routing, surface updates, frame clipping).
+
+## Writing
+
+- Prose and documentation use New Zealand English; code identifiers use US English.
+- Keep each fact in one document and link to it rather than repeating it.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org/), with the component as scope where it applies, such as `feat(displayd): …`.
+
+## Licensing
+
+- Backplane's own code is GPL-2.0-or-later. The repository follows [REUSE](https://reuse.software/).
+- Vendored or derived files keep their own licence: add the licence text to `LICENSES/` (download it from an authoritative source; never write licence text by hand) and an override in `REUSE.toml`.
+- `host/displayd/src/qemu/keymap.rs` is generated from keycodemapdb data (BSD-3-Clause) by `host/displayd/scripts/gen-keymap.py`. Regenerate it rather than editing it.
+
+## displayd
+
+- It takes exclusive grabs on every input device and becomes DRM master. Running it locks the keyboard to it, so during development always pass `--exit-after <seconds>` and keep another way into the machine, such as SSH.
+- It needs real KMS and input hardware; most development environments, containers and WSL included, can build it but not usefully run it.
+- zbus 6 is async-only. The QEMU D-Bus display connection runs on its own thread inside `zbus::block_on`, and talks to the main poll loop through channels and a wake socket. Don't block that thread or call `block_on` from inside a zbus task.
+- QEMU runs with `-display dbus,p2p=yes`. `displayd` gets its D-Bus connection through QMP (`getfd`, then `add_client` with `@dbus-display`); there is no D-Bus daemon. QEMU's interface definitions are in its `ui/dbus-display1.xml`, which is the reference for any new method or property.
+- QEMU rejects relative motion while its pointer is absolute and vice versa; follow the `IsAbsolute` property rather than assuming a mode.
