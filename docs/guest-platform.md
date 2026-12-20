@@ -11,7 +11,7 @@ The virtual hardware a guest sees. Each guest gets devices from its own era, so 
 | Storage | IDE | XP has no built-in AHCI driver. SP2 or later is needed for disks over 137 GB |
 | Display | `VGA` / `bochs-display` | See [display](display.md#native-resolution) |
 | Pointer | `usb-tablet` | Absolute positioning with no driver |
-| Keyboard | PS/2 | Fed by the compositor |
+| Keyboard | PS/2 | Fed by `displayd` |
 | USB | EHCI with UHCI companions | XP has no xHCI driver. USB 3 devices run at USB 2 speed |
 | Network | RTL8139 | Built-in driver. See [networking](#networking) |
 | Audio | AC'97 | |
@@ -20,7 +20,8 @@ The virtual hardware a guest sees. Each guest gets devices from its own era, so 
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
-- The supervisor decides which VM gets a device, based on configured policy.
+- Only the running [hardware VM](architecture.md#vm-classes) receives pass-through devices. Portable VMs get emulated devices only.
+- `backplaned` decides which devices the hardware VM gets, based on configured policy.
 - Keyboards and mice are never passed through. See [input](input.md#usb-keyboards-and-mice).
 - Bluetooth controllers on laptops are usually USB devices, so a whole controller can be passed to one guest. Only one owner at a time: a guest or the host.
 
@@ -34,6 +35,7 @@ The host owns the network interfaces, wired and wireless.
 
 - Wireless client interfaces cannot be bridged at layer 2, so guests are routed or NATed rather than bridged.
 - The host firewalls guests by default. An unpatched XP machine should not sit directly on any network.
+- The hardware VM reaches the network through the host. Portable VMs reach it through the [management VM](management-vm.md#outside-access-for-portable-vms).
 
 ### Phase 1
 

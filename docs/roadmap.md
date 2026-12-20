@@ -8,22 +8,24 @@
 - Networking (NAT), sound, touchpad, and one USB device passed through.
 - Shown through QEMU's own display for now.
 
-### 2. Compositor
+### 2. displayd
 
 - Takes KMS, shows the splash, and switches to the guest's first frame.
 - Reads input through libinput with exclusive grabs, and forwards it to the guest.
 - Power button opens a basic interrupt menu: Resume, Shut down guest, Power off guest.
 
-### 3. Supervisor
+### 3. backplaned, supervisord, and vm
 
-- Owns QEMU processes and configuration.
-- Several VMs running at once, switchable from the interrupt menu.
-- USB pass-through policy.
+- `vm` launches and parents QEMU; `supervisord` keeps the services running.
+- `backplaned` owns configuration and the VM class rules.
+- One hardware VM plus portable VMs running at once, switchable from the interrupt menu.
+- USB pass-through policy for the hardware VM.
 
 ### 4. Management VM
 
 - Fast-booting VM with the configuration UI.
 - vsock control API.
+- Outside access for portable VMs.
 
 ### 5. Native feel
 
@@ -32,17 +34,20 @@
 
 ### 6. Beyond
 
+- Host-handled hardware keys (brightness, radio kill), after the MVP.
 - Network shim driver for XP.
 - Graphics acceleration.
 - Windows 7 guests.
-- Host image on Alpine or Debian.
+- Host image on Alpine or Debian, with `supervisord` possibly as PID 1.
 
 ## Open questions
 
-- **Implementation language** for the supervisor and compositor.
+- **Implementation language** for the host services.
 - **Testing approach.**
+- **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
 - **Management VM UI toolkit:** what the single UI program draws with.
 - **Management VM network access:** local only, or reachable over the network like ESXi?
+- **Outside access for portable VMs:** what it covers (network, files, devices) and how the management VM provides it.
 - **Background VMs:** keep running, or pause when not in the foreground?

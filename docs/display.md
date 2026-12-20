@@ -1,20 +1,20 @@
 # Display
 
-The compositor drives the display through DRM/KMS directly. There is no display server and no Wayland protocol on the host.
+`displayd` drives the display through DRM/KMS directly. There is no display server and no Wayland protocol on the host.
 
 ## Ownership
 
-- The compositor opens the DRM device, becomes DRM master, and sets the panel's native mode.
-- No VT console is shown: the compositor puts the VT in graphics mode so the kernel never draws over it.
+- `displayd` opens the DRM device, becomes DRM master, and sets the panel's native mode.
+- No VT console is shown: `displayd` puts the VT in graphics mode so the kernel never draws over it.
 
 ## Getting guest pixels
 
-Each QEMU instance runs with `-display dbus`. The compositor registers as a listener and receives:
+Each QEMU instance runs with `-display dbus`. `displayd` registers as a listener and receives:
 
 - **Scanouts**: the guest's framebuffer, as shared memory for emulated 2D devices, or a dmabuf once there is a GPU path.
 - **Updates**: damage rectangles saying which parts changed.
 
-For 2D guests the compositor copies the damaged regions into a dumb buffer and page-flips. XP-era desktops change little per frame, so this is cheap.
+For 2D guests `displayd` copies the damaged regions into a dumb buffer and page-flips. XP-era desktops change little per frame, so this is cheap.
 
 ## Native resolution
 
@@ -31,7 +31,7 @@ A guest running below the panel's native resolution looks like a VM, whether it 
 
 ## Splash
 
-- The compositor draws the splash as soon as it has KMS.
+- `displayd` draws the splash as soon as it has KMS.
 - SeaBIOS runs with no boot menu and no POST text, so nothing from the VM's firmware appears.
 - The splash stays until the guest's first real frame.
 
