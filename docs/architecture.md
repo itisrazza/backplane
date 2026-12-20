@@ -20,7 +20,7 @@ The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and
 
 The main service.
 
-- Holds the configuration: which VMs exist, their class and devices, and which one starts at boot. Each VM is a TOML definition beside its qcow2 disks.
+- Holds the configuration: which VMs exist, their class and devices, and which one starts at boot. Each VM is a directory, `~/vm/<id>/` in the service user's home, holding a `vm.toml` definition beside its qcow2 disks.
 - Enforces the [VM class](#vm-classes) rules.
 - Decides where pass-through devices go (USB, serial).
 - Tells `displayd` which VM is in the foreground, and acts on interrupt menu choices.

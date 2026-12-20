@@ -7,6 +7,8 @@
 | `docs/` | Design documents |
 | `host/backplaned/` | Main service |
 | `host/displayd/` | Compositor |
+| `host/lib/backplane-config/` | VM definitions, shared by the host services |
+| `host/protocol/` | Messages between the host services |
 | `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
 | `guest/win-9x/` | Guest drivers for Windows 9x |
