@@ -19,7 +19,7 @@ The virtual hardware a guest sees. Each guest gets devices from its own era, so 
 
 ## Guest services
 
-A small program running inside a [hardware VM](architecture.md#vm-classes), connecting it to Backplane. Portable VMs have none, so with one in the foreground the power button always opens the interrupt menu.
+A small program running inside a [primary VM](architecture.md#vm-classes), connecting it to Backplane. Portable VMs have none, so with one in the foreground the power button always opens the interrupt menu.
 
 - Answers heartbeats, so Backplane knows the guest is responsive. A responsive guest gets the [power button](interrupt-menu.md#later-responsive-guests-get-the-power-button) directly.
 - Offers **Switch to…** and **Settings** from inside the guest: a tray icon, like Boot Camp's on Windows, and a Control Panel entry, like Advanced Startup on Windows 8 and later.
@@ -27,8 +27,8 @@ A small program running inside a [hardware VM](architecture.md#vm-classes), conn
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
-- The running [hardware VM](architecture.md#vm-classes) receives pass-through devices. A device can be redirected from it to a portable VM by hand.
-- `backplaned` decides which devices the hardware VM gets, based on configured policy.
+- The running [primary VM](architecture.md#vm-classes) receives pass-through devices. A device can be redirected from it to a portable VM by hand.
+- `backplaned` decides which devices the primary VM gets, based on configured policy.
 - Keyboards and mice are never passed through. See [input](input.md#usb-keyboards-and-mice).
 - Bluetooth controllers on laptops are usually USB devices, so a whole controller can be passed to one guest. Only one owner at a time: a guest or the host.
 
@@ -42,7 +42,7 @@ The host owns the network interfaces, wired and wireless.
 
 - Wireless client interfaces cannot be bridged at layer 2, so guests are routed or NATed rather than bridged.
 - The host firewalls guests by default. An unpatched XP machine should not sit directly on any network.
-- The hardware VM reaches the network through the host. Portable VMs reach it through the [management VM](management-vm.md#outside-access-for-portable-vms).
+- The primary VM reaches the network through the host. Portable VMs reach it through the [management VM](management-vm.md#outside-access-for-portable-vms).
 
 ### Phase 1
 

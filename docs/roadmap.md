@@ -19,12 +19,12 @@
   - Scrolling is untested.
   - Pick the DRM device by its connected panel, or from configuration. displayd uses the first card for now.
 
-### 3. backplaned, supervisord, and vm
+### 3. backplaned and vm
 
-- `vm` launches and parents QEMU; `supervisord` keeps the services running.
+- `vm` launches and parents QEMU; systemd units keep the services running for now.
 - `backplaned` owns configuration and the VM class rules.
-- One hardware VM plus portable VMs running at once, switchable from the interrupt menu.
-- USB pass-through policy for the hardware VM, and redirecting a device to a portable VM by hand.
+- One primary VM plus portable VMs running at once, switchable from the interrupt menu.
+- USB pass-through policy for the primary VM, and redirecting a device to a portable VM by hand.
 
 ### 4. Management VM
 

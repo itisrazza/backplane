@@ -14,13 +14,13 @@ supervisord ─── starts and restarts host services
 
 ### supervisord
 
-The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail. On the final host OS it may run as PID 1 in place of the distribution's init.
+The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail. On the final host OS it may run as PID 1 in place of the distribution's init. Until the host moves off NixOS, systemd units run the services instead.
 
 ### backplaned
 
 The main service.
 
-- Holds the configuration: which VMs exist, their class and devices, and which one starts at boot.
+- Holds the configuration: which VMs exist, their class and devices, and which one starts at boot. Each VM is a TOML definition beside its qcow2 disks.
 - Enforces the [VM class](#vm-classes) rules.
 - Decides where pass-through devices go (USB, serial).
 - Tells `displayd` which VM is in the foreground, and acts on interrupt menu choices.
@@ -44,17 +44,17 @@ The parent process of one QEMU instance. It launches QEMU, holds its QMP connect
 
 ## VM classes
 
-| | Hardware VM | Portable VM | Management VM |
+| | Primary VM | Portable VM | Management VM |
 |---|---|---|---|
-| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand from the hardware VM | No |
+| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand from the primary VM | No |
 | Running at once | One at a time | Any number | One, started on demand |
 | Integration ([guest services](guest-platform.md#guest-services)) | Yes | No | Not applicable |
 | Outside access | Through the host | Through the management VM | The [control API](management-vm.md#control-api) only |
 | Shown on screen | Yes | Yes, by switching to it | Yes, through **Settings** |
 
-Hardware VMs are the dual-boot case: the machine's primary OS, integrated as closely as Backplane can manage. Starting a different hardware VM means the running one shuts down first.
+Primary VMs are the dual-boot case: the machine's main OS, integrated as closely as Backplane can manage. Starting a different primary VM means the running one shuts down first.
 
-Portable VMs are ordinary VMs, as in VirtualBox or VMware. You can switch to one and use it with the panel, keyboard, and pointer, but it gets no closer integration. They are stored in standard formats, so they can be copied to or from other QEMU/KVM hosts, such as libvirt ones, and run independently of each other and of the hardware VM.
+Portable VMs are ordinary VMs, as in VirtualBox or VMware. You can switch to one and use it with the panel, keyboard, and pointer, but it gets no closer integration. Their disks are standard qcow2 images, so they can be copied to or from other QEMU/KVM hosts, such as libvirt ones, with an export or import step for the definition. They run independently of each other and of the primary VM.
 
 The [management VM](management-vm.md) is part of Backplane itself. It is the only VM that can use the control API.
 
@@ -68,7 +68,7 @@ The [management VM](management-vm.md) is part of Backplane itself. It is the onl
 
 1. Firmware loads the host kernel, booting quietly with no console output.
 2. `supervisord` starts `displayd`, which takes KMS and draws the splash.
-3. `supervisord` starts `backplaned`, which starts the default hardware VM.
+3. `supervisord` starts `backplaned`, which starts the default primary VM.
 4. `displayd` keeps the splash up until the guest produces its first frame, then cuts over.
 
 From this point the only visible difference from native hardware is the splash in step 2.
@@ -86,5 +86,7 @@ Switching is done from the interrupt menu. `backplaned` makes the chosen VM fore
 | displayd ↔ QEMU | D-Bus display (peer-to-peer) | Scanouts, damage, keyboard and pointer input |
 | displayd ↔ backplaned | Local socket | VM list, foreground changes, menu actions |
 | Management VM ↔ backplaned | virtio-vsock | Configuration API |
+
+The local sockets carry [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services. File descriptors, such as a guest's display connection, are passed alongside them.
 
 The management VM's API is the main security boundary: it is small and typed, with no generic command execution or file access.

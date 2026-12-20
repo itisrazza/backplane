@@ -25,7 +25,7 @@ While the guest is responsive, **Switch to…** and **Settings** are offered by 
 | Item | Action |
 |---|---|
 | Resume | Close the menu and return to the foreground VM |
-| Switch to… | Make another VM foreground, the management VM included. Choosing a different [hardware VM](architecture.md#vm-classes) shuts down the running one first, after confirmation |
+| Switch to… | Make another VM foreground, the management VM included. Choosing a different [primary VM](architecture.md#vm-classes) shuts down the running one first, after confirmation |
 | Shut down guest | Send an ACPI power-button event to the guest (QMP `system_powerdown`), so the guest shuts down the way it would on real hardware |
 | Reset guest | Hard reset the foreground VM |
 | Power off guest | Stop the foreground VM immediately, after confirmation |

@@ -20,7 +20,7 @@ Other than an extra splash screen at boot, using Windows XP on Backplane should 
 | Term | Meaning |
 |---|---|
 | Guest VM | A VM running a user-facing OS, such as Windows XP |
-| Hardware VM | The primary guest VM: pass-through hardware and full integration. Only one runs at a time |
+| Primary VM | The main guest VM: pass-through hardware and full integration. Only one runs at a time |
 | Portable VM | An ordinary VM that can be switched to and moved to other QEMU/KVM hosts, without integration. Any number can run at once |
 | Management VM | A small VM that provides the configuration UI, like a BIOS setup screen |
 | Foreground VM | The VM currently shown on screen and receiving input |
