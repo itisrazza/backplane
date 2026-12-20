@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["host/displayd"]
+members = ["host/displayd", "host/protocol"]
 
 [workspace.package]
 edition = "2024"

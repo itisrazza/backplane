@@ -1,0 +1,15 @@
+[package]
+name = "backplane-protocol"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
+rustix = { version = "1.1.6", features = ["net"] }
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
