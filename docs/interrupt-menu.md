@@ -18,7 +18,7 @@ Once guest services run inside the VM, the power button goes to a healthy guest 
 3. If they do not reply before a timeout, show the menu.
 4. If they reply, send the guest an ACPI power-button event (as **Shut down guest** does) and show no menu.
 
-How to reach the menu while a responsive guest takes the power button is an [open question](roadmap.md#open-questions).
+While the guest is responsive, **Switch to…** and **Settings** are offered by [guest services](guest-platform.md#guest-services) instead, and Backplane [shuts down by itself](architecture.md#backplaned) once every VM has shut down.
 
 ## Items
 

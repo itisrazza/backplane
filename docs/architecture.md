@@ -25,6 +25,7 @@ The main service.
 - Decides where pass-through devices go (USB, serial).
 - Tells `displayd` which VM is in the foreground, and acts on interrupt menu choices.
 - Serves the control API to the management VM.
+- Shuts down the host once every VM has shut down.
 
 ### displayd
 

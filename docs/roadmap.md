@@ -36,7 +36,7 @@
 ### 5. Native feel
 
 - XP display driver offering the panel's native resolution.
-- Guest services inside the VM, answering a heartbeat. A responsive guest gets the power button directly; see [interrupt menu](interrupt-menu.md#later-responsive-guests-get-the-power-button).
+- [Guest services](guest-platform.md#guest-services) inside the VM, answering a heartbeat. A responsive guest gets the power button directly; see [interrupt menu](interrupt-menu.md#later-responsive-guests-get-the-power-button).
 - Battery, lid, and suspend forwarding.
 
 ### 6. Beyond
@@ -53,7 +53,6 @@
 - **Testing approach.**
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
-- **Reaching the interrupt menu with a responsive guest:** once the guest takes the power button, what opens the menu (double press, a press of 1–2 seconds, something else)? Holding the button for about 4 seconds is taken by the firmware's hard power-off.
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
 - **Management VM UI toolkit:** what the single UI program draws with.
 - **Management VM network access:** local only, or reachable over the network like ESXi?

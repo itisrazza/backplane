@@ -17,6 +17,13 @@ The virtual hardware a guest sees. Each guest gets devices from its own era, so 
 | Audio | AC'97 | |
 | Memory | Up to 3.5 GB | 32-bit XP cannot use more without PAE tricks |
 
+## Guest services
+
+A small program running inside the guest, connecting it to Backplane.
+
+- Answers heartbeats, so Backplane knows the guest is responsive. A responsive guest gets the [power button](interrupt-menu.md#later-responsive-guests-get-the-power-button) directly.
+- Offers **Switch to…** and **Settings** from inside the guest: a tray icon, like Boot Camp's on Windows, and a Control Panel entry, like Advanced Startup on Windows 8 and later.
+
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
