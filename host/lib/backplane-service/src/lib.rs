@@ -1,9 +1,9 @@
-//! Plumbing shared by the host services: error reporting, signals, and
-//! listening sockets.
+//! Plumbing shared by the host services: logging, error reporting, signals,
+//! and listening sockets.
 
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, IsTerminal, Read},
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
 };
@@ -30,6 +30,17 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+}
+
+/// Sets up logging to stdout, filtered by `RUST_LOG` (default `info`), in
+/// colour only on a terminal, so the journal gets plain text.
+pub fn init_logging() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .with_ansi(io::stdout().is_terminal())
+        .init();
 }
 
 /// Formats an error with all its causes, outermost first.

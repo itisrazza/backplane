@@ -24,7 +24,6 @@ use rustix::{
     process::{Pid, PidfdFlags, pidfd_open},
 };
 use tracing::{error, info, warn};
-use tracing_subscriber::EnvFilter;
 
 /// How long QEMU has to create its QMP socket after starting.
 const QMP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -73,9 +72,7 @@ enum Error {
 }
 
 fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    backplane_service::init_logging();
 
     match run(&Args::parse()) {
         Ok(status) => exit_code(status),

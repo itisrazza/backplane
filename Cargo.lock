@@ -125,6 +125,7 @@ version = "0.1.0"
 dependencies = [
  "signal-hook",
  "thiserror",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -138,7 +139,6 @@ dependencies = [
  "rustix",
  "thiserror",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -272,7 +272,6 @@ dependencies = [
  "spleen-font",
  "thiserror",
  "tracing",
- "tracing-subscriber",
  "zbus",
 ]
 
@@ -1073,7 +1072,6 @@ dependencies = [
  "rustix",
  "thiserror",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

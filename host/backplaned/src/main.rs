@@ -23,7 +23,6 @@ use rustix::{
     io::Errno,
 };
 use tracing::{error, info, warn};
-use tracing_subscriber::EnvFilter;
 
 use crate::vm::RunningVm;
 
@@ -61,9 +60,7 @@ enum Error {
 }
 
 fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    backplane_service::init_logging();
 
     match run(&Args::parse()) {
         Ok(()) => ExitCode::SUCCESS,

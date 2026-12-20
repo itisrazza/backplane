@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 signal-hook = "0.4.6"
 thiserror = "2.0.21"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [lints]
 workspace = true
