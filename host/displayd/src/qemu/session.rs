@@ -10,7 +10,7 @@ use std::{
 };
 
 use futures_lite::{StreamExt, future};
-use tracing::info;
+use tracing::{info, warn};
 use zbus::{MessageStream, connection};
 
 use super::{
@@ -72,6 +72,9 @@ pub struct Update {
 pub enum GuestEvent {
     Connected {
         absolute_pointer: bool,
+    },
+    PointerMode {
+        absolute: bool,
     },
     Scanout(ScanoutOwned),
     ScanoutMap(ScanoutMap),
@@ -231,12 +234,26 @@ async fn session(
         }
         Ok(())
     };
+    let watch_pointer_mode = async {
+        let mut changes = mouse.receive_is_absolute_changed().await;
+        while let Some(change) = changes.next().await {
+            let absolute = change.get().await?;
+            if notifier.send(GuestEvent::PointerMode { absolute }).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    };
     let display_closed = async {
         let mut messages = MessageStream::from(&display);
         while messages.next().await.is_some() {}
         Ok(())
     };
-    future::or(forward_commands, display_closed).await
+    future::or(
+        future::or(forward_commands, watch_pointer_mode),
+        display_closed,
+    )
+    .await
 }
 
 async fn forward(
@@ -244,13 +261,21 @@ async fn forward(
     mouse: &MouseProxy<'_>,
     command: GuestCommand,
 ) -> Result<(), SessionError> {
-    match command {
+    let result = match command {
         GuestCommand::KeyPress(code) => keyboard.press(code).await,
         GuestCommand::KeyRelease(code) => keyboard.release(code).await,
         GuestCommand::ButtonPress(button) => mouse.press(button).await,
         GuestCommand::ButtonRelease(button) => mouse.release(button).await,
         GuestCommand::Motion { dx, dy } => mouse.rel_motion(dx, dy).await,
         GuestCommand::Position { x, y } => mouse.set_abs_position(x, y).await,
+    };
+    match result {
+        // QEMU refused this one event, such as motion of the wrong kind for
+        // the current pointer mode. The session is still healthy.
+        Err(zbus::Error::MethodError(name, message, _)) => {
+            warn!(?command, error = %name, message, "QEMU rejected input");
+            Ok(())
+        }
+        result => result.map_err(SessionError::from),
     }
-    .map_err(SessionError::from)
 }

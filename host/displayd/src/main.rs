@@ -242,6 +242,10 @@ fn handle_guest_event(
             router.set_absolute(absolute_pointer);
             info!(absolute_pointer, "guest display connected");
         }
+        GuestEvent::PointerMode { absolute } => {
+            router.set_absolute(absolute);
+            info!(absolute, "guest pointer mode changed");
+        }
         GuestEvent::Scanout(scanout) => show(Surface::from_owned(scanout), screen, router),
         GuestEvent::ScanoutMap(scanout) => show(Surface::from_map(&scanout), screen, router),
         GuestEvent::Update(update) => {

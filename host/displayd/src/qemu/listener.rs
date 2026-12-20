@@ -25,10 +25,8 @@ pub trait Console {
     default_path = "/org/qemu/Display1/Console_0"
 )]
 pub trait Keyboard {
-    #[zbus(no_reply)]
     fn press(&self, keycode: u32) -> zbus::Result<()>;
 
-    #[zbus(no_reply)]
     fn release(&self, keycode: u32) -> zbus::Result<()>;
 }
 
@@ -38,16 +36,12 @@ pub trait Keyboard {
     default_path = "/org/qemu/Display1/Console_0"
 )]
 pub trait Mouse {
-    #[zbus(no_reply)]
     fn press(&self, button: u32) -> zbus::Result<()>;
 
-    #[zbus(no_reply)]
     fn release(&self, button: u32) -> zbus::Result<()>;
 
-    #[zbus(no_reply)]
     fn set_abs_position(&self, x: u32, y: u32) -> zbus::Result<()>;
 
-    #[zbus(no_reply)]
     fn rel_motion(&self, dx: i32, dy: i32) -> zbus::Result<()>;
 
     #[zbus(property)]
