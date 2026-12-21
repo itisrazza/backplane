@@ -253,8 +253,9 @@ impl FromStr for UsbId {
         let invalid = || InvalidUsbId {
             value: value.to_owned(),
         };
+        // from_str_radix alone would also take a sign, as in "+087".
         let parse = |part: &str| {
-            (part.len() == 4)
+            (part.len() == 4 && part.chars().all(|digit| digit.is_ascii_hexdigit()))
                 .then(|| u16::from_str_radix(part, 16).ok())
                 .flatten()
         };
@@ -332,4 +333,69 @@ pub fn load_vms(home: &Path) -> Result<Vec<Result<Vm, Error>>, Error> {
         .filter(|dir| dir.join(DEFINITION_FILE).is_file())
         .map(|dir| Vm::load(dir))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usb_ids() {
+        let id = |vendor, product| Some(UsbId { vendor, product });
+        let cases = [
+            ("8087:0a2b", id(0x8087, 0x0a2b)),
+            ("8087:0A2B", id(0x8087, 0x0a2b)),
+            ("0000:ffff", id(0x0000, 0xffff)),
+            ("8087", None),
+            ("8087:", None),
+            (":0a2b", None),
+            ("8087:a2b", None),
+            ("08087:0a2b", None),
+            ("8087:0a2b:01", None),
+            ("zzzz:0a2b", None),
+            ("+087:0a2b", None),
+            ("8087:-a2b", None),
+            (" 8087:0a2b", None),
+            ("", None),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(text.parse::<UsbId>().ok(), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn usb_ids_print_as_written() {
+        let id = UsbId {
+            vendor: 0x0bda,
+            product: 0x0316,
+        };
+        assert_eq!(id.to_string(), "0bda:0316");
+        assert_eq!(id.to_string().parse::<UsbId>().ok(), Some(id));
+    }
+
+    #[test]
+    fn settings() {
+        let keep = |ids: &[&str]| {
+            ids.iter()
+                .map(|id| id.parse::<UsbId>().ok())
+                .collect::<Option<Vec<_>>>()
+        };
+        let cases = [
+            ("default_vm = \"xp\"", keep(&[])),
+            ("default_vm = \"xp\"\n[usb]\n", keep(&[])),
+            (
+                "default_vm = \"xp\"\n[usb]\nkeep = [\"8087:0a2b\", \"0bda:0316\"]",
+                keep(&["8087:0a2b", "0bda:0316"]),
+            ),
+            ("default_vm = \"xp\"\n[usb]\nkeep = [\"8087\"]", None),
+            ("default_vm = \"xp\"\n[usb]\nkept = []", None),
+            ("[usb]\nkeep = []", None),
+        ];
+        for (text, expected) in cases {
+            let parsed = toml::from_str::<Settings>(text)
+                .ok()
+                .map(|settings| settings.usb.keep);
+            assert_eq!(parsed, expected, "{text:?}");
+        }
+    }
 }
