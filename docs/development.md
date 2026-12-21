@@ -50,10 +50,10 @@ The services run as systemd user units of your user, so they share `~/vm` and `$
 1. Put the VM's `vm.toml` and disks in `~/vm/<id>/`. Its `extra_args` go to QEMU, for example `["-cdrom", "xp.iso", "-boot", "d"]` to install.
 2. Name the VM to start in `~/backplane.toml`: `default_vm = "xp"`.
 3. Build with `cargo build --release`, then run `just install-units` from the dev shell. It links the units in `os/nix-dev/systemd/` and points them at the dev shell's QEMU. Nothing is enabled at boot.
-4. Start `backplaned`: `systemctl --user start backplaned`. It starts `backplane-vm@<id>.service` for the default VM.
+4. Start `backplaned`: `systemctl --user start backplaned`. It starts `backplane-vm@<id>.service` for the default VM, and for each portable VM with `autostart = true`.
 5. Start `displayd` by hand, with a safety net: `target/release/displayd --exit-after 120`.
 
-`displayd` keeps the splash up until it reaches `backplaned` and the guest draws its first frame. `backplaned` and `displayd` can each be restarted while the VM keeps running; they reconnect. Stopping `backplane-vm@<id>.service` presses the guest's power button, and kills QEMU if the guest has not shut down within two minutes.
+`displayd` keeps the splash up until it reaches `backplaned` and the guest draws its first frame. `backplaned` and `displayd` can each be restarted while the VMs keep running; they reconnect. `backplaned` starts the boot VMs only once: it leaves `backplaned.started` in `$XDG_RUNTIME_DIR/backplane` and removes it once every VM has shut down, so the next start counts as a fresh boot. Stopping `backplane-vm@<id>.service` presses the guest's power button, and kills QEMU if the guest has not shut down within two minutes.
 
 To run a VM without systemd, use `just vm ~/vm/<id>`.
 

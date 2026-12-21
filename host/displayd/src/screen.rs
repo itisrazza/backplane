@@ -115,7 +115,7 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
         .map(|item| font.width_of(item) + 2 * glyph_width)
         .max()
         .unwrap_or(0);
-    let content_width = font.width_of(menu.title).max(widest_item);
+    let content_width = font.width_of(&menu.title).max(widest_item);
     let item_count = u32::try_from(menu.items.len()).unwrap_or(u32::MAX);
     let panel = Rect::centred(
         frame.width(),
@@ -136,7 +136,7 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
     frame.fill_rect(panel, MENU_BACKGROUND);
 
     let left = panel.x + padding;
-    font.draw(frame, menu.title, left, panel.y + padding, MENU_TEXT);
+    font.draw(frame, &menu.title, left, panel.y + padding, MENU_TEXT);
 
     let items_top = panel.y + padding + glyph_height + title_gap;
     (items_top..)

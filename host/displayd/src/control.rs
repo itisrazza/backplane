@@ -81,12 +81,12 @@ impl Control {
 
     /// Sends a menu choice. A failure is logged: the menu keeps working, and
     /// the connection is remade.
-    pub fn send(&mut self, action: Action) {
+    pub fn send(&mut self, action: &Action) {
         let Some(connection) = self.connection.as_mut() else {
             warn!(?action, "backplaned is not connected; dropping menu action");
             return;
         };
-        match connection.send(&action, &[]) {
+        match connection.send(action, &[]) {
             Ok(()) => info!(?action, "menu action sent to backplaned"),
             Err(error) => {
                 warn!(?action, error = %display_chain(&error), "failed to send menu action");

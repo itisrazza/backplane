@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The definition's file name inside a VM's directory.
 pub const DEFINITION_FILE: &str = "vm.toml";
@@ -46,11 +46,17 @@ pub enum Error {
         #[source]
         source: toml::de::Error,
     },
+    #[error("failed to list the VMs in {path}")]
+    List {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("VM directory {path} has no usable name to serve as its id")]
     NoId { path: PathBuf },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Class {
     Primary,
@@ -132,6 +138,10 @@ pub struct Audio {
 pub struct Definition {
     pub name: String,
     pub class: Class,
+    /// Start this VM when Backplane starts. Only portable VMs may autostart;
+    /// the primary VM that starts is `default_vm` in the host settings.
+    #[serde(default)]
+    pub autostart: bool,
     /// Guest memory in MiB.
     pub memory: u32,
     #[serde(default)]
@@ -228,4 +238,30 @@ impl Settings {
 #[must_use]
 pub fn vm_dir(home: &Path, id: &str) -> PathBuf {
     home.join(VMS_DIR).join(id)
+}
+
+/// Loads every VM under the service user's `home`: each directory in `vm/`
+/// holding a definition. Each VM's result stands alone, so one broken
+/// definition does not hide the others.
+///
+/// # Errors
+///
+/// Fails if the VMs directory cannot be listed.
+pub fn load_vms(home: &Path) -> Result<Vec<Result<Vm, Error>>, Error> {
+    let path = home.join(VMS_DIR);
+    let list_error = |source| Error::List {
+        path: path.clone(),
+        source,
+    };
+    let mut dirs = fs::read_dir(&path)
+        .map_err(list_error)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(list_error)?;
+    dirs.sort();
+    Ok(dirs
+        .iter()
+        .filter(|dir| dir.join(DEFINITION_FILE).is_file())
+        .map(|dir| Vm::load(dir))
+        .collect())
 }

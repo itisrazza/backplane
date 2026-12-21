@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+backplane-config = { path = "../lib/backplane-config" }
 postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 rustix = { version = "1.1.6", features = ["net"] }
 serde = { version = "1.0.230", features = ["derive"] }

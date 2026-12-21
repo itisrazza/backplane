@@ -1,0 +1,381 @@
+use std::{
+    fs, mem,
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::{UnixListener, UnixStream},
+    },
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use backplane_config::Vm;
+use backplane_protocol::{
+    self as protocol, Connection,
+    display::{Action, Update, VmEntry},
+    vm::Request,
+};
+use backplane_service::display_chain;
+use rustix::{
+    event::{PollFd, PollFlags, poll},
+    io::Errno,
+};
+use tracing::{error, info, warn};
+
+use crate::{
+    Error,
+    rules::{self, Running, Switch},
+    vm::RunningVm,
+};
+
+const SIGNALS: usize = 0;
+const LISTENER: usize = 1;
+/// The running VMs come next, then the displayd connections.
+const VMS: usize = 2;
+
+pub struct State {
+    runtime: PathBuf,
+    vms: Vec<Vm>,
+    running: Vec<RunningVm>,
+    foreground: Option<String>,
+    /// A primary VM to start once the running one has shut down.
+    queued: Option<String>,
+    displays: Vec<Connection>,
+    power_off_when_idle: bool,
+}
+
+impl State {
+    pub fn new(
+        runtime: &Path,
+        vms: Vec<Vm>,
+        running: Vec<RunningVm>,
+        power_off_when_idle: bool,
+    ) -> Self {
+        let mut state = Self {
+            runtime: runtime.to_owned(),
+            vms,
+            running,
+            foreground: None,
+            queued: None,
+            displays: Vec::new(),
+            power_off_when_idle,
+        };
+        state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
+        state
+    }
+
+    /// Starts the default VM and the portable VMs marked to autostart, and
+    /// shows the default VM, unless they were started already. That happens
+    /// when backplaned restarts while VMs are running.
+    pub fn start_boot_vms_once(&mut self, default: &str) -> Result<(), Error> {
+        let marker = self.marker();
+        if marker.exists() {
+            return Ok(());
+        }
+        info!("Backplane starting; starting the boot VMs");
+        let ids: Vec<String> = rules::boot_vms(&self.vms, default)
+            .into_iter()
+            .map(|vm| vm.id.clone())
+            .collect();
+        for id in &ids {
+            self.start(id);
+        }
+        self.foreground = if self.is_running(default) {
+            Some(default.to_owned())
+        } else {
+            rules::fallback_foreground(&self.running_rules()).map(str::to_owned)
+        };
+        fs::write(&marker, b"").map_err(|source| Error::Marker {
+            path: marker,
+            source,
+        })
+    }
+
+    /// Present once the boot VMs have been started, until every VM has shut
+    /// down. It lives in the runtime directory, which is emptied when the host
+    /// restarts.
+    fn marker(&self) -> PathBuf {
+        self.runtime.join("backplaned.started")
+    }
+
+    /// Serves displayd until a signal arrives. VMs keep running after
+    /// backplaned exits; it reconnects to them when it starts again.
+    pub fn serve(&mut self, signals: &UnixStream, listener: &UnixListener) -> Result<(), Error> {
+        loop {
+            let readable = self.wait(signals, listener)?;
+            let is_readable = |index| readable.get(index).copied().unwrap_or(false);
+
+            if is_readable(SIGNALS) {
+                info!("signal received, exiting");
+                return Ok(());
+            }
+            if is_readable(LISTENER) {
+                let accepted = backplane_service::accept_all(listener).map_err(Error::Accept)?;
+                accepted
+                    .into_iter()
+                    .map(Connection::new)
+                    .for_each(|display| self.add_display(display));
+            }
+            let vm_count = self.running.len();
+            let vms_readable = readable.get(VMS..VMS + vm_count).unwrap_or_default();
+            let displays_readable = readable.get(VMS + vm_count..).unwrap_or_default();
+
+            let actions = self.receive_actions(displays_readable);
+            self.check_vms(vms_readable);
+            for action in actions {
+                self.perform(action);
+            }
+        }
+    }
+
+    fn wait(&self, signals: &UnixStream, listener: &UnixListener) -> Result<Vec<bool>, Error> {
+        let mut fds: Vec<PollFd> = [signals.as_fd(), listener.as_fd()]
+            .into_iter()
+            .chain(self.running.iter().map(AsFd::as_fd))
+            .chain(self.displays.iter().map(AsFd::as_fd))
+            .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
+            .collect();
+        match poll(&mut fds, None) {
+            Ok(_) | Err(Errno::INTR) => {}
+            Err(errno) => return Err(Error::Poll(errno)),
+        }
+        Ok(fds
+            .iter()
+            .map(|fd| {
+                fd.revents()
+                    .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR)
+            })
+            .collect())
+    }
+
+    fn running_rules(&self) -> Vec<Running<'_>> {
+        self.running
+            .iter()
+            .filter_map(|running| {
+                self.find(&running.id).map(|vm| Running {
+                    id: &vm.id,
+                    class: vm.definition.class,
+                })
+            })
+            .collect()
+    }
+
+    fn find(&self, id: &str) -> Option<&Vm> {
+        self.vms.iter().find(|vm| vm.id == id)
+    }
+
+    fn is_running(&self, id: &str) -> bool {
+        self.running.iter().any(|vm| vm.id == id)
+    }
+
+    fn running_mut(&mut self, id: &str) -> Option<&mut RunningVm> {
+        self.running.iter_mut().find(|vm| vm.id == id)
+    }
+
+    /// Starts a VM. A failure is logged; the other VMs carry on.
+    fn start(&mut self, id: &str) {
+        if self.is_running(id) {
+            return;
+        }
+        match RunningVm::start(id, &self.runtime) {
+            Ok(vm) => self.running.push(vm),
+            Err(error) => error!(id, error = %display_chain(&error), "failed to start VM"),
+        }
+    }
+
+    fn add_display(&mut self, mut display: Connection) {
+        info!("displayd connected");
+        if self.send_vms(&mut display) && self.send_foreground(&mut display) {
+            self.displays.push(display);
+        }
+    }
+
+    /// Sends an update to every displayd, dropping those that cannot take it.
+    fn broadcast(&mut self, send: fn(&mut Self, &mut Connection) -> bool) {
+        let mut displays = mem::take(&mut self.displays);
+        displays.retain_mut(|display| send(self, display));
+        self.displays.append(&mut displays);
+    }
+
+    fn send_vms(&mut self, display: &mut Connection) -> bool {
+        let vms = self
+            .vms
+            .iter()
+            .map(|vm| VmEntry {
+                id: vm.id.clone(),
+                name: vm.definition.name.clone(),
+                class: vm.definition.class,
+                running: self.is_running(&vm.id),
+            })
+            .collect();
+        keep_display(display.send(&Update::Vms { vms }, &[]))
+    }
+
+    /// Tells `display` what to show.
+    fn send_foreground(&mut self, display: &mut Connection) -> bool {
+        let foreground = self.foreground.clone();
+        let opened = foreground
+            .as_deref()
+            .and_then(|id| self.running_mut(id).map(|vm| (id, vm.open_display())));
+        let result = match opened {
+            Some((id, Ok(fd))) => {
+                display.send(&Update::Foreground { vm: id.to_owned() }, &[fd.as_fd()])
+            }
+            Some((id, Err(error))) => {
+                error!(id, error = %display_chain(&error), "failed to open the VM's display");
+                display.send(&Update::NoForeground, &[])
+            }
+            None => display.send(&Update::NoForeground, &[]),
+        };
+        keep_display(result)
+    }
+
+    /// Reads the menu choices from the displayd connections that are
+    /// readable, dropping those that have gone.
+    fn receive_actions(&mut self, readable: &[bool]) -> Vec<Action> {
+        let mut actions = Vec::new();
+        let mut index = 0;
+        self.displays.retain_mut(|display| {
+            let is_readable = readable.get(index).copied().unwrap_or(false);
+            index += 1;
+            if !is_readable {
+                return true;
+            }
+            match display.receive::<Action>() {
+                Ok(received) => {
+                    actions.push(received.message);
+                    true
+                }
+                Err(protocol::Error::Closed) => {
+                    info!("displayd disconnected");
+                    false
+                }
+                Err(error) => {
+                    warn!(error = %display_chain(&error), "dropping displayd");
+                    false
+                }
+            }
+        });
+        actions
+    }
+
+    fn perform(&mut self, action: Action) {
+        info!(?action, "menu action");
+        match action {
+            Action::SwitchTo { vm } => self.switch_to(&vm),
+            Action::ShutDownGuest { vm } => self.request(&vm, &Request::PowerDown),
+            Action::PowerOffGuest { vm } => self.request(&vm, &Request::PowerOff),
+        }
+    }
+
+    fn request(&mut self, id: &str, request: &Request) {
+        let Some(vm) = self.running_mut(id) else {
+            warn!(id, ?request, "VM is not running");
+            return;
+        };
+        if let Err(error) = vm.request(request.clone()) {
+            error!(id, ?request, error = %display_chain(&error), "request to VM failed");
+        }
+    }
+
+    fn switch_to(&mut self, id: &str) {
+        let Some(target) = self.find(id) else {
+            warn!(id, "no such VM to switch to");
+            return;
+        };
+        match rules::switch(target, &self.running_rules()) {
+            Switch::Show => {}
+            Switch::Start => {
+                self.start(id);
+                self.broadcast(Self::send_vms);
+            }
+            Switch::Replace { running } => {
+                info!(
+                    running,
+                    next = id,
+                    "shutting down the primary VM to start another"
+                );
+                let running = running.to_owned();
+                self.queued = Some(id.to_owned());
+                self.request(&running, &Request::PowerDown);
+                return;
+            }
+        }
+        if self.is_running(id) {
+            self.show(Some(id.to_owned()));
+        }
+    }
+
+    fn show(&mut self, foreground: Option<String>) {
+        info!(foreground, "foreground changed");
+        self.foreground = foreground;
+        self.broadcast(Self::send_foreground);
+    }
+
+    /// Notices the VMs whose `vm` processes have gone.
+    fn check_vms(&mut self, readable: &[bool]) {
+        let mut index = 0;
+        let mut stopped = Vec::new();
+        self.running.retain_mut(|vm| {
+            let is_readable = readable.get(index).copied().unwrap_or(false);
+            index += 1;
+            let keep = !is_readable || vm.check();
+            if !keep {
+                info!(id = vm.id, "VM has shut down");
+                stopped.push(vm.id.clone());
+            }
+            keep
+        });
+        if !stopped.is_empty() {
+            self.on_stopped(&stopped);
+        }
+    }
+
+    fn on_stopped(&mut self, stopped: &[String]) {
+        let primary_running = rules::running_primary(&self.running_rules()).is_some();
+        let queued = self.queued.take_if(|_| !primary_running);
+        if let Some(id) = &queued {
+            info!(id, "starting the queued primary VM");
+            self.start(id);
+        }
+        self.broadcast(Self::send_vms);
+
+        let next = queued
+            .filter(|id| self.is_running(id))
+            .or_else(|| self.foreground.clone().filter(|id| !stopped.contains(id)))
+            .or_else(|| rules::fallback_foreground(&self.running_rules()).map(str::to_owned));
+        if next != self.foreground {
+            self.show(next);
+        }
+        if self.running.is_empty() {
+            self.on_idle();
+        }
+    }
+
+    /// Every VM has shut down.
+    fn on_idle(&self) {
+        let marker = self.marker();
+        if let Err(error) = fs::remove_file(&marker) {
+            error!(path = %marker.display(), %error, "failed to remove the started marker");
+        }
+        if !self.power_off_when_idle {
+            info!("every VM has shut down; leaving the host running");
+            return;
+        }
+        info!("every VM has shut down; powering off the host");
+        match Command::new("systemctl").arg("poweroff").status() {
+            Ok(status) if status.success() => {}
+            Ok(status) => error!(%status, "systemctl poweroff failed"),
+            Err(error) => error!(%error, "failed to run systemctl poweroff"),
+        }
+    }
+}
+
+fn keep_display(result: Result<(), protocol::Error>) -> bool {
+    match result {
+        Ok(()) => true,
+        Err(error) => {
+            warn!(error = %display_chain(&error), "dropping displayd");
+            false
+        }
+    }
+}

@@ -40,6 +40,13 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    #[error("failed to reach the running vm for {id} at {path}")]
+    Reconnect {
+        id: String,
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("failed to configure the connection to vm {id}")]
     Configure {
         id: String,
@@ -95,6 +102,33 @@ impl RunningVm {
             path: path.clone(),
             source,
         })?;
+        Self::from_stream(id, &path, stream)
+    }
+
+    /// Connects to the VM's `vm` process if it is already running, as it is
+    /// when `backplaned` restarts. Returns `None` if it is not.
+    pub fn reconnect(id: &str, runtime_dir: &Path) -> Result<Option<Self>, Error> {
+        let path = protocol::vm_socket(runtime_dir, id);
+        match UnixStream::connect(&path) {
+            Ok(stream) => Self::from_stream(id, &path, stream).map(Some),
+            // A socket left behind by a vm that was killed refuses connections.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(source) => Err(Error::Reconnect {
+                id: id.to_owned(),
+                path,
+                source,
+            }),
+        }
+    }
+
+    fn from_stream(id: &str, path: &Path, stream: UnixStream) -> Result<Self, Error> {
         stream
             .set_read_timeout(Some(REPLY_TIMEOUT))
             .map_err(|source| Error::Configure {

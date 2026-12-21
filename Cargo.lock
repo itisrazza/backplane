@@ -103,6 +103,7 @@ dependencies = [
 name = "backplane-protocol"
 version = "0.1.0"
 dependencies = [
+ "backplane-config",
  "postcard",
  "rustix",
  "serde",

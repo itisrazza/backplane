@@ -20,7 +20,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use backplane_protocol::{Received, display::Update};
+use backplane_protocol::{
+    Received,
+    display::{Update, VmEntry},
+};
 use backplane_service::display_chain;
 use clap::Parser;
 use rustix::{
@@ -103,6 +106,9 @@ struct State {
     router: Router,
     menu: Option<Menu>,
     guest: Option<Guest>,
+    /// The id of the VM being shown, as `backplaned` named it.
+    foreground: Option<String>,
+    vms: Vec<VmEntry>,
     control: Control,
 }
 
@@ -130,6 +136,8 @@ fn run(args: &Args) -> Result<(), Error> {
         router: Router::new(),
         menu: None,
         guest: None,
+        foreground: None,
+        vms: Vec::new(),
         control: Control::new(backplaned),
     };
     let deadline = args.exit_after.map(|after| Instant::now() + after);
@@ -270,7 +278,7 @@ impl State {
         }
 
         info!("interrupt menu opened");
-        let opened = Menu::new();
+        let opened = Menu::new(self.foreground.as_deref(), &self.vms);
         self.screen.set_menu(Some(opened.view()));
         self.menu = Some(opened);
         let commands = self.router.release_all();
@@ -300,7 +308,7 @@ impl State {
             Outcome::Close => self.close_menu(),
             Outcome::Run(action) => {
                 self.close_menu();
-                self.control.send(action);
+                self.control.send(&action);
             }
         }
     }
@@ -320,6 +328,7 @@ impl State {
             (Update::Foreground { vm }, Some(fd)) => {
                 info!(vm, "showing VM");
                 self.switch_guest(Some(Guest::start(UnixStream::from(fd))?));
+                self.foreground = Some(vm);
             }
             (Update::Foreground { vm }, None) => {
                 error!(vm, "backplaned sent a foreground VM without its display");
@@ -329,6 +338,10 @@ impl State {
                 info!("no VM to show");
                 self.switch_guest(None);
             }
+            (Update::Vms { vms }, _) => {
+                info!(count = vms.len(), "VM list updated");
+                self.vms = vms;
+            }
         }
         Ok(())
     }
@@ -337,6 +350,7 @@ impl State {
     /// one draws. Input state belonged to the old guest, so it starts afresh.
     fn switch_guest(&mut self, guest: Option<Guest>) {
         self.guest = guest;
+        self.foreground = None;
         self.router = Router::new();
         self.screen.replace(None);
     }

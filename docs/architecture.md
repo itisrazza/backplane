@@ -20,7 +20,7 @@ The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and
 
 The main service.
 
-- Holds the configuration: which VMs exist, their class and devices, and which one starts at boot. Each VM is a directory, `~/vm/<id>/` in the service user's home, holding a `vm.toml` definition beside its qcow2 disks.
+- Holds the configuration: which VMs exist, their class and devices, and which start at boot: the default primary VM, and any portable VMs marked `autostart`. Each VM is a directory, `~/vm/<id>/` in the service user's home, holding a `vm.toml` definition beside its qcow2 disks.
 - Enforces the [VM class](#vm-classes) rules.
 - Decides where pass-through devices go (USB, serial).
 - Tells `displayd` which VM is in the foreground, and acts on interrupt menu choices.
@@ -61,21 +61,23 @@ The [management VM](management-vm.md) is part of Backplane itself. It is the onl
 ## Failure isolation
 
 - If `displayd` crashes, VMs keep running. `supervisord` restarts it and it reattaches to each VM's D-Bus display.
-- If `backplaned` crashes, VMs keep running under their `vm` processes. `backplaned` reconnects to them when it restarts.
+- If `backplaned` crashes, VMs keep running under their `vm` processes. `backplaned` reconnects to them when it restarts, and shows the primary VM.
 - `displayd` handles pixels and input events, and nothing else. Policy lives in one place, `backplaned`.
 
 ## Boot sequence
 
 1. Firmware loads the host kernel, booting quietly with no console output.
 2. `supervisord` starts `displayd`, which takes KMS and draws the splash.
-3. `supervisord` starts `backplaned`, which starts the default primary VM.
+3. `supervisord` starts `backplaned`, which starts the default primary VM and the autostart portable VMs.
 4. `displayd` keeps the splash up until the guest produces its first frame, then cuts over.
 
 From this point the only visible difference from native hardware is the splash in step 2.
 
 ## Switching VMs
 
-Switching is done from the interrupt menu. `backplaned` makes the chosen VM foreground, and `displayd` then flips that VM's framebuffer and sends it input. Background VMs keep running unless configured otherwise.
+Switching is done from the interrupt menu. `backplaned` makes the chosen VM foreground, starting it first if it is not running, and `displayd` connects to that VM's display and sends it input. Background VMs keep running unless configured otherwise.
+
+When the foreground VM shuts down, the primary VM is shown if it is running, otherwise another running VM, otherwise the splash.
 
 ## Interfaces
 

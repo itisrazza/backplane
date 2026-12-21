@@ -1,6 +1,6 @@
 //! The interrupt menu's state and keyboard handling. Drawing is in `screen`.
 
-use backplane_protocol::display::Action;
+use backplane_protocol::display::{Action, Class, VmEntry};
 
 // evdev keycodes the menu responds to.
 const KEY_ESC: u32 = 1;
@@ -9,7 +9,7 @@ const KEY_KPENTER: u32 = 96;
 const KEY_UP: u32 = 103;
 const KEY_DOWN: u32 = 108;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Stay,
     Close,
@@ -19,80 +19,72 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Item {
     Resume,
+    SwitchTo,
     ShutDownGuest,
     PowerOffGuest,
+    /// A VM to switch to, by its index in the menu's VM list.
+    Vm(usize),
+    Back,
     Cancel,
     ConfirmPowerOff,
-}
-
-impl Item {
-    fn label(self) -> &'static str {
-        match self {
-            Item::Resume => "Resume",
-            Item::ShutDownGuest => "Shut down guest",
-            Item::PowerOffGuest => "Power off guest",
-            Item::Cancel => "Cancel",
-            Item::ConfirmPowerOff => "Power off",
-        }
-    }
+    ConfirmReplace,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Main,
+    SwitchTo,
     ConfirmPowerOff,
-}
-
-impl Page {
-    fn title(self) -> &'static str {
-        match self {
-            Page::Main => "Backplane",
-            Page::ConfirmPowerOff => "Power off the guest now?",
-        }
-    }
-
-    fn items(self) -> &'static [Item] {
-        match self {
-            Page::Main => &[Item::Resume, Item::ShutDownGuest, Item::PowerOffGuest],
-            Page::ConfirmPowerOff => &[Item::Cancel, Item::ConfirmPowerOff],
-        }
-    }
+    /// Starting the primary VM `target` means shutting down `running` first.
+    ConfirmReplace {
+        target: usize,
+        running: usize,
+    },
 }
 
 /// What the menu shows, for drawing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
-    pub title: &'static str,
-    pub items: Vec<&'static str>,
+    pub title: String,
+    pub items: Vec<String>,
     pub selected: usize,
 }
 
+/// The menu, with the VMs as they were when it opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Menu {
+    foreground: Option<String>,
+    vms: Vec<VmEntry>,
     page: Page,
     selected: usize,
 }
 
 impl Menu {
-    pub fn new() -> Self {
-        Self::on(Page::Main)
-    }
-
-    fn on(page: Page) -> Self {
-        Self { page, selected: 0 }
+    pub fn new(foreground: Option<&str>, vms: &[VmEntry]) -> Self {
+        Self {
+            foreground: foreground.map(str::to_owned),
+            vms: vms.to_vec(),
+            page: Page::Main,
+            selected: 0,
+        }
     }
 
     pub fn view(&self) -> View {
         View {
-            title: self.page.title(),
-            items: self.page.items().iter().map(|item| item.label()).collect(),
+            title: self.title(),
+            items: self
+                .items()
+                .into_iter()
+                .map(|item| self.label(item))
+                .collect(),
             selected: self.selected,
         }
     }
 
     /// Handles a key press, given as an evdev keycode.
     pub fn press(&mut self, code: u32) -> Outcome {
-        let count = self.page.items().len();
+        let items = self.items();
+        let count = items.len();
         match code {
             KEY_UP => {
                 self.selected = (self.selected + count - 1) % count;
@@ -103,31 +95,127 @@ impl Menu {
                 Outcome::Stay
             }
             KEY_ESC => self.back(),
-            KEY_ENTER | KEY_KPENTER => self.choose(self.page.items()[self.selected]),
+            KEY_ENTER | KEY_KPENTER => self.choose(items[self.selected]),
             _ => Outcome::Stay,
         }
+    }
+
+    fn go(&mut self, page: Page) -> Outcome {
+        self.page = page;
+        self.selected = 0;
+        Outcome::Stay
     }
 
     fn back(&mut self) -> Outcome {
         match self.page {
             Page::Main => Outcome::Close,
-            Page::ConfirmPowerOff => {
-                *self = Self::on(Page::Main);
-                Outcome::Stay
-            }
+            Page::SwitchTo | Page::ConfirmPowerOff => self.go(Page::Main),
+            Page::ConfirmReplace { .. } => self.go(Page::SwitchTo),
         }
     }
 
     fn choose(&mut self, item: Item) -> Outcome {
-        match item {
-            Item::Resume => Outcome::Close,
-            Item::ShutDownGuest => Outcome::Run(Action::ShutDownGuest),
-            Item::PowerOffGuest => {
-                *self = Self::on(Page::ConfirmPowerOff);
-                Outcome::Stay
+        match (item, self.foreground.clone()) {
+            (Item::Resume, _) => Outcome::Close,
+            (Item::SwitchTo, _) => self.go(Page::SwitchTo),
+            (Item::ShutDownGuest, Some(vm)) => Outcome::Run(Action::ShutDownGuest { vm }),
+            (Item::PowerOffGuest, _) => self.go(Page::ConfirmPowerOff),
+            (Item::ConfirmPowerOff, Some(vm)) => Outcome::Run(Action::PowerOffGuest { vm }),
+            (Item::Vm(target), _) => self.switch_to(target),
+            (Item::ConfirmReplace, _) => match self.page {
+                Page::ConfirmReplace { target, .. } => self.run_switch(target),
+                _ => Outcome::Stay,
+            },
+            (Item::Back | Item::Cancel, _) => self.back(),
+            // Only offered with a foreground VM.
+            (Item::ShutDownGuest | Item::ConfirmPowerOff, None) => Outcome::Stay,
+        }
+    }
+
+    /// Switching to a primary VM that is not running shuts down the running
+    /// one, so that needs confirming.
+    fn switch_to(&mut self, target: usize) -> Outcome {
+        let starts_primary = self
+            .vms
+            .get(target)
+            .is_some_and(|vm| !vm.running && vm.class == Class::Primary);
+        let running = self
+            .vms
+            .iter()
+            .position(|vm| vm.running && vm.class == Class::Primary);
+        match running {
+            Some(running) if starts_primary => self.go(Page::ConfirmReplace { target, running }),
+            _ => self.run_switch(target),
+        }
+    }
+
+    fn run_switch(&self, target: usize) -> Outcome {
+        self.vms.get(target).map_or(Outcome::Stay, |vm| {
+            Outcome::Run(Action::SwitchTo { vm: vm.id.clone() })
+        })
+    }
+
+    /// The VMs other than the foreground one, by index.
+    fn others(&self) -> impl Iterator<Item = usize> {
+        self.vms
+            .iter()
+            .enumerate()
+            .filter(|(_, vm)| Some(&vm.id) != self.foreground.as_ref())
+            .map(|(index, _)| index)
+    }
+
+    fn items(&self) -> Vec<Item> {
+        match self.page {
+            Page::Main => {
+                let switch = self.others().next().map(|_| Item::SwitchTo);
+                let guest = self
+                    .foreground
+                    .as_ref()
+                    .map(|_| [Item::ShutDownGuest, Item::PowerOffGuest]);
+                [Item::Resume]
+                    .into_iter()
+                    .chain(switch)
+                    .chain(guest.into_iter().flatten())
+                    .collect()
             }
-            Item::Cancel => self.back(),
-            Item::ConfirmPowerOff => Outcome::Run(Action::PowerOffGuest),
+            Page::SwitchTo => self.others().map(Item::Vm).chain([Item::Back]).collect(),
+            Page::ConfirmPowerOff => vec![Item::Cancel, Item::ConfirmPowerOff],
+            Page::ConfirmReplace { .. } => vec![Item::Cancel, Item::ConfirmReplace],
+        }
+    }
+
+    fn name(&self, index: usize) -> &str {
+        self.vms.get(index).map_or("", |vm| vm.name.as_str())
+    }
+
+    fn title(&self) -> String {
+        match self.page {
+            Page::Main => "Backplane".to_owned(),
+            Page::SwitchTo => "Switch to".to_owned(),
+            Page::ConfirmPowerOff => "Power off the guest now?".to_owned(),
+            Page::ConfirmReplace { target, running } => format!(
+                "Shut down {} to start {}?",
+                self.name(running),
+                self.name(target)
+            ),
+        }
+    }
+
+    fn label(&self, item: Item) -> String {
+        match item {
+            Item::Resume => "Resume".to_owned(),
+            Item::SwitchTo => "Switch to…".to_owned(),
+            Item::ShutDownGuest => "Shut down guest".to_owned(),
+            Item::PowerOffGuest => "Power off guest".to_owned(),
+            Item::Vm(index) => match self.vms.get(index) {
+                Some(vm) if vm.running => vm.name.clone(),
+                Some(vm) => format!("{} (not running)", vm.name),
+                None => String::new(),
+            },
+            Item::Back => "Back".to_owned(),
+            Item::Cancel => "Cancel".to_owned(),
+            Item::ConfirmPowerOff => "Power off".to_owned(),
+            Item::ConfirmReplace => "Shut down and switch".to_owned(),
         }
     }
 }
