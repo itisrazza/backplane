@@ -36,7 +36,7 @@
 - Fast-booting VM with the configuration UI.
 - vsock control API.
 - Outside access for portable VMs.
-- The image boots in QEMU without KVM and shows the Slint UI.
+- The image boots in QEMU and shows the Slint UI. Under KVM on the test laptop, the UI is up 1.4 s after QEMU starts, firmware included.
 - Follow-ups:
   - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
   - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.
