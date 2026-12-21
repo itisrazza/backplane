@@ -189,3 +189,148 @@ pub fn owner<'a>(
         Assignment::Hub | Assignment::Input | Assignment::Kept => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CARD_READER: UsbId = UsbId {
+        vendor: 0x0bda,
+        product: 0x0316,
+    };
+    const BLUETOOTH: UsbId = UsbId {
+        vendor: 0x8087,
+        product: 0x0a2b,
+    };
+
+    fn device(id: UsbId, kind: Kind) -> Device {
+        Device {
+            port: "2-3".to_owned(),
+            bus: 2,
+            address: 2,
+            id,
+            name: None,
+            kind,
+        }
+    }
+
+    #[test]
+    fn assignments() {
+        let cases = [
+            (
+                "hubs stay on the host",
+                Kind::Hub,
+                &[][..],
+                false,
+                Assignment::Hub,
+            ),
+            (
+                "hubs stay even when redirected",
+                Kind::Hub,
+                &[][..],
+                true,
+                Assignment::Hub,
+            ),
+            (
+                "keyboards and mice stay on the host",
+                Kind::Input,
+                &[][..],
+                true,
+                Assignment::Input,
+            ),
+            (
+                "input stays even when listed",
+                Kind::Input,
+                &[CARD_READER][..],
+                false,
+                Assignment::Input,
+            ),
+            (
+                "a listed device stays on the host",
+                Kind::Other,
+                &[BLUETOOTH, CARD_READER][..],
+                false,
+                Assignment::Kept,
+            ),
+            (
+                "a listed device stays even when redirected",
+                Kind::Other,
+                &[CARD_READER][..],
+                true,
+                Assignment::Kept,
+            ),
+            (
+                "anything else goes to the primary VM",
+                Kind::Other,
+                &[BLUETOOTH][..],
+                false,
+                Assignment::Primary,
+            ),
+            (
+                "a redirected device goes where it was sent",
+                Kind::Other,
+                &[][..],
+                true,
+                Assignment::Redirected,
+            ),
+        ];
+        for (name, kind, keep, redirected, expected) in cases {
+            assert_eq!(
+                assignment(&device(CARD_READER, kind), keep, redirected),
+                expected,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn owners() {
+        let cases = [
+            (
+                "primary devices go to the primary VM",
+                Assignment::Primary,
+                Some("xp"),
+                None,
+                Some("xp"),
+            ),
+            (
+                "primary devices wait without a primary VM",
+                Assignment::Primary,
+                None,
+                None,
+                None,
+            ),
+            (
+                "redirected devices go to their VM",
+                Assignment::Redirected,
+                Some("xp"),
+                Some("blank"),
+                Some("blank"),
+            ),
+            (
+                "hubs have no owner",
+                Assignment::Hub,
+                Some("xp"),
+                Some("blank"),
+                None,
+            ),
+            (
+                "input has no owner",
+                Assignment::Input,
+                Some("xp"),
+                None,
+                None,
+            ),
+            (
+                "kept devices have no owner",
+                Assignment::Kept,
+                Some("xp"),
+                None,
+                None,
+            ),
+        ];
+        for (name, assignment, primary, redirect, expected) in cases {
+            assert_eq!(owner(assignment, primary, redirect), expected, "{name}");
+        }
+    }
+}

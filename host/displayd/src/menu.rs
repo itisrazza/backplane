@@ -219,3 +219,258 @@ impl Menu {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str, name: &str, class: Class, running: bool) -> VmEntry {
+        VmEntry {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            class,
+            running,
+        }
+    }
+
+    fn xp() -> VmEntry {
+        entry("xp", "Windows XP", Class::Primary, true)
+    }
+
+    fn blank(running: bool) -> VmEntry {
+        entry("blank", "Blank", Class::Portable, running)
+    }
+
+    fn win7() -> VmEntry {
+        entry("win7", "Windows 7", Class::Primary, false)
+    }
+
+    struct Case {
+        name: &'static str,
+        foreground: Option<&'static str>,
+        vms: Vec<VmEntry>,
+        keys: &'static [u32],
+        outcome: Outcome,
+        /// The title and items shown afterwards.
+        title: &'static str,
+        items: &'static [&'static str],
+    }
+
+    fn switch_to(vm: &str) -> Outcome {
+        Outcome::Run(Action::SwitchTo { vm: vm.to_owned() })
+    }
+
+    const MAIN: &[&str] = &["Resume", "Switch to…", "Shut down guest", "Power off guest"];
+
+    /// Presses each case's keys on a fresh menu, then checks the last
+    /// outcome and what the menu shows.
+    fn check(cases: Vec<Case>) {
+        for case in cases {
+            let mut menu = Menu::new(case.foreground, &case.vms);
+            let outcome = case
+                .keys
+                .iter()
+                .fold(Outcome::Stay, |_, &key| menu.press(key));
+            let view = menu.view();
+            assert_eq!(outcome, case.outcome, "{}", case.name);
+            assert_eq!(view.title, case.title, "{}", case.name);
+            assert_eq!(view.items, case.items, "{}", case.name);
+        }
+    }
+
+    #[test]
+    fn main_page() {
+        check(vec![
+            Case {
+                name: "opens on the main page",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: MAIN,
+            },
+            Case {
+                name: "without another VM there is nothing to switch to",
+                foreground: Some("xp"),
+                vms: vec![xp()],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest"],
+            },
+            Case {
+                name: "without a foreground VM there is no guest to act on",
+                foreground: None,
+                vms: vec![blank(false)],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &["Resume", "Switch to…"],
+            },
+            Case {
+                name: "Resume closes",
+                foreground: Some("xp"),
+                vms: vec![xp()],
+                keys: &[KEY_ENTER],
+                outcome: Outcome::Close,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest"],
+            },
+            Case {
+                name: "Escape on the main page closes",
+                foreground: Some("xp"),
+                vms: vec![xp()],
+                keys: &[KEY_ESC],
+                outcome: Outcome::Close,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest"],
+            },
+            Case {
+                name: "Down wraps to the top",
+                foreground: Some("xp"),
+                vms: vec![xp()],
+                keys: &[KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER],
+                outcome: Outcome::Close,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest"],
+            },
+            Case {
+                name: "other keys do nothing",
+                foreground: Some("xp"),
+                vms: vec![xp()],
+                keys: &[30, 57],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest"],
+            },
+        ]);
+    }
+
+    #[test]
+    fn switching() {
+        check(vec![
+            Case {
+                name: "Switch to lists the other VMs",
+                foreground: Some("xp"),
+                vms: vec![blank(false), xp(), win7()],
+                keys: &[KEY_DOWN, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Switch to",
+                items: &["Blank (not running)", "Windows 7 (not running)", "Back"],
+            },
+            Case {
+                name: "choosing a portable VM switches to it",
+                foreground: Some("xp"),
+                vms: vec![blank(false), xp()],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER],
+                outcome: switch_to("blank"),
+                title: "Switch to",
+                items: &["Blank (not running)", "Back"],
+            },
+            Case {
+                name: "choosing a running primary VM needs no confirming",
+                foreground: Some("blank"),
+                vms: vec![blank(true), xp()],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER],
+                outcome: switch_to("xp"),
+                title: "Switch to",
+                items: &["Windows XP", "Back"],
+            },
+            Case {
+                name: "choosing a stopped primary VM asks first",
+                foreground: Some("xp"),
+                vms: vec![xp(), win7()],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Shut down Windows XP to start Windows 7?",
+                items: &["Cancel", "Shut down and switch"],
+            },
+            Case {
+                name: "confirming replaces the primary VM",
+                foreground: Some("xp"),
+                vms: vec![xp(), win7()],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER, KEY_DOWN, KEY_ENTER],
+                outcome: switch_to("win7"),
+                title: "Shut down Windows XP to start Windows 7?",
+                items: &["Cancel", "Shut down and switch"],
+            },
+            Case {
+                name: "a stopped primary VM starts without asking when none runs",
+                foreground: Some("blank"),
+                vms: vec![
+                    blank(true),
+                    entry("xp", "Windows XP", Class::Primary, false),
+                ],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER],
+                outcome: switch_to("xp"),
+                title: "Switch to",
+                items: &["Windows XP (not running)", "Back"],
+            },
+            Case {
+                name: "Escape from the confirmation returns to Switch to",
+                foreground: Some("xp"),
+                vms: vec![xp(), win7()],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_ENTER, KEY_ESC],
+                outcome: Outcome::Stay,
+                title: "Switch to",
+                items: &["Windows 7 (not running)", "Back"],
+            },
+            Case {
+                name: "Back returns to the main page",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[KEY_DOWN, KEY_ENTER, KEY_DOWN, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: MAIN,
+            },
+        ]);
+    }
+
+    #[test]
+    fn power_off() {
+        check(vec![
+            Case {
+                name: "Shut down guest names the foreground VM",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[KEY_DOWN, KEY_DOWN, KEY_ENTER],
+                outcome: Outcome::Run(Action::ShutDownGuest {
+                    vm: "xp".to_owned(),
+                }),
+                title: "Backplane",
+                items: MAIN,
+            },
+            Case {
+                name: "Power off guest asks first",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[KEY_UP, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Power off the guest now?",
+                items: &["Cancel", "Power off"],
+            },
+            Case {
+                name: "confirming powers off the foreground VM",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[KEY_UP, KEY_ENTER, KEY_DOWN, KEY_KPENTER],
+                outcome: Outcome::Run(Action::PowerOffGuest {
+                    vm: "xp".to_owned(),
+                }),
+                title: "Power off the guest now?",
+                items: &["Cancel", "Power off"],
+            },
+            Case {
+                name: "Cancel returns to the main page",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false)],
+                keys: &[KEY_UP, KEY_ENTER, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: MAIN,
+            },
+        ]);
+    }
+}
