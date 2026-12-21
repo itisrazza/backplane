@@ -1,2 +1,5 @@
 /target
 /os/nix-dev/result
+
+# The UI mockup, kept out of the repository: it embeds images we cannot ship.
+/Backplane.fig
