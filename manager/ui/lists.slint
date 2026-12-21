@@ -159,10 +159,12 @@ export component CompactRow inherits Rectangle {
     in property <color> icon-color: Theme.ink;
     callback clicked;
 
-    height: Theme.compact-row-height;
+    height: Theme.compact-row-height + (root.usage >= 0 ? 7px : 0);
     background: root.selected ? Theme.selection : transparent;
 
     HorizontalLayout {
+        y: 0;
+        height: Theme.compact-row-height;
         padding-left: 8px;
         padding-right: 8px;
         spacing: 8px;
@@ -183,10 +185,16 @@ export component CompactRow inherits Rectangle {
 
     if root.usage >= 0: Rectangle {
         x: 32px;
-        y: root.height - 3px;
-        width: (root.width - 40px) * root.usage;
+        y: Theme.compact-row-height;
+        width: root.width - 40px;
         height: 3px;
-        background: Theme.usage;
+        background: Theme.page;
+
+        Rectangle {
+            x: 0;
+            width: parent.width * root.usage;
+            background: Theme.usage;
+        }
     }
 
     TouchArea {

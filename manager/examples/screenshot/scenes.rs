@@ -22,6 +22,16 @@ pub const NAMES: &[&str] = &[
     "Env-New-OS",
     "Env-New-Storage",
     "Env-New-Review",
+    "Media",
+    "Media-Attached",
+    "Media-LocalSend",
+    "Media-SFTP",
+    "Media-Transfers",
+    "Media-Attach",
+    "Media-Create-Disk",
+    "Media-Add-Share",
+    "Media-Conflict",
+    "Media-LocalSend-Incoming",
     "Flyout-WiFi",
     "Flyout-Volume",
     "Flyout-Battery",
@@ -50,6 +60,11 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         environment(0, 0);
         navigation.set_flyout(item);
     };
+    let media = |section: i32, overlay: Overlay| {
+        navigation.set_page(PageId::Media);
+        navigation.set_media_section(section);
+        navigation.set_overlay(overlay);
+    };
     match name {
         "Main" => environment(0, 0),
         "Env-Stopped" => environment(1, 0),
@@ -77,6 +92,16 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         "Env-New-OS" => wizard(1),
         "Env-New-Storage" => wizard(4),
         "Env-New-Review" => wizard(7),
+        "Media" => media(0, Overlay::None),
+        "Media-Attached" => media(100, Overlay::None),
+        "Media-LocalSend" => media(1, Overlay::None),
+        "Media-SFTP" => media(2, Overlay::None),
+        "Media-Transfers" => media(3, Overlay::None),
+        "Media-Attach" => media(0, Overlay::AttachMedia),
+        "Media-Create-Disk" => media(0, Overlay::CreateDisk),
+        "Media-Add-Share" => media(0, Overlay::AddShare),
+        "Media-Conflict" => media(3, Overlay::FileConflict),
+        "Media-LocalSend-Incoming" => media(1, Overlay::LocalsendIncoming),
         "Flyout-WiFi" => flyout(StatusItem::Wifi),
         "Flyout-Volume" => flyout(StatusItem::Volume),
         "Flyout-Battery" => flyout(StatusItem::Battery),

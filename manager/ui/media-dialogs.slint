@@ -1,0 +1,292 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Sunken } from "widgets.slint";
+import { Field, Dropdown, CheckBox, RadioButton, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { ListView } from "lists.slint";
+import { Dialog, AlertBody, AlertKind } from "dialog.slint";
+import { Data } from "data.slint";
+import { Navigation } from "state.slint";
+
+/// A dialogue the Media page opens, closed by any of its buttons.
+component MediaDialog inherits Dialog {
+    button-clicked => {
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
+}
+
+export component AttachDialog inherits MediaDialog {
+    in property <string> image-name;
+    in-out property <int> target: 0;
+
+    width: 460px;
+    title: "Attach \{root.image-name}";
+    icon: Icons.disc;
+    buttons: [{ label: "Cancel" }, { label: "Attach", default: true }];
+
+    Text {
+        text: "Insert into";
+    }
+
+    ListView {
+        height: 124px;
+        columns: [{ title: "Environment", width: 140px }, { title: "State" }];
+        rows: Data.attach-targets;
+        selected <=> root.target;
+    }
+
+    FormRow {
+        label: "Drive";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["CD-ROM (IDE 1:0)"];
+        }
+    }
+
+    if root.target >= 0 && root.target < Data.attach-targets.length: InfoStrip {
+        text: Data.attach-targets[root.target].cells[2];
+    }
+}
+
+export component CreateDiskDialog inherits MediaDialog {
+    in-out property <bool> raw;
+
+    width: 460px;
+    title: "Create virtual disk";
+    icon: Icons.hdd;
+    buttons: [{ label: "Cancel" }, { label: "Create", default: true }];
+
+    FormRow {
+        label: "Name";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "data.qcow2";
+        }
+    }
+
+    FormRow {
+        label: "Size";
+
+        Field {
+            width: 64px;
+            text: "8";
+        }
+        Dropdown {
+            width: 72px;
+            options: ["MiB", "GiB"];
+            current: 1;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    FormRow {
+        label: "Format";
+
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+
+            RadioButton {
+                label: "qcow2: grows as it fills, takes snapshots";
+                checked: !root.raw;
+                clicked => {
+                    root.raw = false;
+                }
+            }
+            RadioButton {
+                label: "raw: full size now, fastest";
+                checked: root.raw;
+                clicked => {
+                    root.raw = true;
+                }
+            }
+        }
+    }
+
+    FormRow {
+        label: "Save in";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["System volume › Virtual disks"];
+        }
+    }
+}
+
+export component AddShareDialog inherits MediaDialog {
+    in-out property <bool> guest;
+
+    width: 460px;
+    title: "Add network location";
+    icon: Icons.hdd-network;
+    buttons: [{ label: "Cancel" }, { label: "Connect", default: true }];
+
+    FormRow {
+        label: "Protocol";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["SMB (Windows share)", "SFTP", "WebDAV", "HTTP"];
+        }
+    }
+
+    FormRow {
+        label: "Address";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "smb://marte/Software";
+        }
+    }
+
+    FormRow {
+        label: "Name";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "Marte";
+        }
+    }
+
+    GroupBox {
+        title: "Sign in";
+
+        RadioButton {
+            label: "As a guest";
+            checked: root.guest;
+            clicked => {
+                root.guest = true;
+            }
+        }
+        RadioButton {
+            label: "With a user name";
+            checked: !root.guest;
+            clicked => {
+                root.guest = false;
+            }
+        }
+        FormRow {
+            label: "User name";
+
+            Field {
+                horizontal-stretch: 1;
+                text: "razz";
+            }
+        }
+        FormRow {
+            label: "Password";
+
+            Field {
+                horizontal-stretch: 1;
+                text: "password";
+                password: true;
+            }
+        }
+        CheckBox {
+            label: "Remember the password";
+            checked: true;
+        }
+    }
+
+    CheckBox {
+        label: "Connect when Backplane starts";
+        checked: true;
+    }
+}
+
+export component FileConflictDialog inherits MediaDialog {
+    in-out property <int> choice: 1;
+
+    width: 440px;
+    title: "File already exists";
+    icon: Icons.exclamation-triangle;
+    buttons: [{ label: "Cancel" }, { label: "Continue", default: true }];
+
+    AlertBody {
+        kind: AlertKind.warning;
+        title: "Drivers.iso is already in Disc images";
+        text: "Choose what to do with the copy coming from LocalSend.";
+    }
+
+    Sunken {
+        VerticalLayout {
+            padding: 8px;
+            spacing: 0;
+
+            ValueRow {
+                label: "Existing";
+                value: "72 MB, [date]";
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Incoming";
+                value: "74 MB, [date]";
+                label-width: 72px;
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+
+        RadioButton {
+            label: "Replace the existing file";
+            checked: root.choice == 0;
+            clicked => {
+                root.choice = 0;
+            }
+        }
+        RadioButton {
+            label: "Keep both, as Drivers (2).iso";
+            checked: root.choice == 1;
+            clicked => {
+                root.choice = 1;
+            }
+        }
+        RadioButton {
+            label: "Skip this file";
+            checked: root.choice == 2;
+            clicked => {
+                root.choice = 2;
+            }
+        }
+    }
+
+    CheckBox {
+        label: "Do this for the other 2 conflicts";
+    }
+}
+
+export component IncomingFilesDialog inherits MediaDialog {
+    width: 440px;
+    title: "Incoming files";
+    icon: Icons.broadcast;
+    buttons: [{ label: "Decline" }, { label: "Accept", default: true }];
+
+    AlertBody {
+        kind: AlertKind.question;
+        title: "\{Data.localsend-sender} wants to send \{Data.incoming-files.length} files";
+        text: Data.localsend-summary;
+    }
+
+    ListView {
+        height: 100px;
+        columns: [{ title: "File" }, { title: "Size", width: 96px, numeric: true }];
+        rows: Data.incoming-files;
+    }
+
+    FormRow {
+        label: "Save to";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["System volume › Incoming"];
+        }
+    }
+}

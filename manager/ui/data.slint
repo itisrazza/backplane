@@ -31,6 +31,27 @@ export struct Notification {
     text: string,
 }
 
+/// Somewhere media lives: the system volume, a drive plugged into the host,
+/// or a network location.
+export struct MediaPlace {
+    icon: image,
+    name: string,
+    /// What it is, such as USB flash drive · FAT32.
+    kind: string,
+    used-text: string,
+    /// From 0 to 1.
+    used: float,
+}
+
+export struct Transfer {
+    name: string,
+    from: string,
+    to: string,
+    /// From 0 to 1.
+    done: float,
+    amount: string,
+}
+
 /// What the host tells the UI. Until the UI talks to backplaned, the program
 /// fills it with sample data.
 export global Data {
@@ -63,7 +84,25 @@ export global Data {
     in-out property <[ListRow]> disks;
     in-out property <[ListRow]> operating-systems;
 
+    in-out property <MediaPlace> system-volume;
+    in-out property <[MediaPlace]> attached-drives;
+    in-out property <[MediaPlace]> network-locations;
+    /// Disc images on the system volume: name, size, what it is attached to,
+    /// then its type, location and checksum for the details pane.
     in-out property <[ListRow]> disc-images;
+    in-out property <string> localsend-name;
+    in-out property <[string]> localsend-addresses;
+    in-out property <string> localsend-port;
+    in-out property <string> localsend-sender;
+    in-out property <string> localsend-summary;
+    in-out property <[ListRow]> incoming-files;
+    in-out property <bool> sftp-running;
+    in-out property <string> sftp-address;
+    in-out property <string> sftp-user;
+    in-out property <string> sftp-host-key;
+    in-out property <Transfer> active-transfer;
+    /// Transfers waiting to start.
+    in-out property <int> transfer-count;
     in-out property <[ListRow]> usb-files;
     in-out property <[ListRow]> transfers;
     in-out property <[ListRow]> attach-targets;

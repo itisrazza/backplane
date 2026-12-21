@@ -251,3 +251,41 @@ export component SettingsFooter inherits Rectangle {
         }
     }
 }
+
+/// A page of the compact sidebar's pages: tabs over a padded column.
+export component TabbedPage inherits VerticalLayout {
+    in property <[string]> tabs;
+    in-out property <int> current;
+
+    Rectangle {
+        height: 8px;
+    }
+
+    PropertyTabs {
+        tabs: root.tabs;
+        current <=> root.current;
+    }
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        @children
+    }
+}
+
+/// A page of the compact sidebar's pages that holds a list: a toolbar over
+/// it, with 4 px around.
+export component ListPage inherits VerticalLayout {
+    padding-left: 4px;
+    padding-right: 4px;
+    padding-bottom: 4px;
+    spacing: 4px;
+
+    @children
+}

@@ -47,8 +47,11 @@ export global Navigation {
     in-out property <int> hardware-category: 1;
     in-out property <int> wizard-step: 0;
 
+    /// 0 for the system volume, then LocalSend, the SFTP server and
+    /// Transfers; 100 and up for an attached drive and 200 and up for a
+    /// network location, by index.
     in-out property <int> media-section: 0;
-    in-out property <int> localsend-tab: 0;
+    in-out property <int> media-tab: 0;
     in-out property <int> devices-section: 0;
     in-out property <int> device-tab: 1;
     in-out property <int> network-section: 0;

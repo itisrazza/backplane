@@ -1,5 +1,7 @@
 //! Sample data in the shape backplaned will give, until the UI talks to it.
 
+mod media;
+
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::{Data, Environment, Icons, ListRow, Manager, Notification, WifiNetwork};
@@ -57,6 +59,7 @@ pub fn show_sample(manager: &Manager) {
     );
     data.set_environments(model(environments));
     bar(&data, &icons);
+    media::show(&data, &icons);
 
     data.set_snapshots(rows(&[
         (icons.get_disc(), 0, &["Clean install", "[date]"]),
@@ -118,16 +121,16 @@ fn environments() -> Vec<Environment> {
     ]
 }
 
-fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+pub(crate) fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-fn cells(cells: &[&str]) -> ModelRc<SharedString> {
+pub(crate) fn cells(cells: &[&str]) -> ModelRc<SharedString> {
     model(cells.iter().map(|&cell| cell.into()).collect())
 }
 
 /// Rows with an icon and a depth in the tree.
-fn rows(rows: &[(Image, i32, &[&str])]) -> ModelRc<ListRow> {
+pub(crate) fn rows(rows: &[(Image, i32, &[&str])]) -> ModelRc<ListRow> {
     model(
         rows.iter()
             .map(|(icon, depth, row)| ListRow {
@@ -140,7 +143,7 @@ fn rows(rows: &[(Image, i32, &[&str])]) -> ModelRc<ListRow> {
 }
 
 /// Rows with neither icons nor depth.
-fn plain(rows: &[&[&str]]) -> ModelRc<ListRow> {
+pub(crate) fn plain(rows: &[&[&str]]) -> ModelRc<ListRow> {
     model(
         rows.iter()
             .map(|row| ListRow {

@@ -2,14 +2,16 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { TopBar } from "top-bar.slint";
 import { EnvironmentsPage } from "environments.slint";
-import { Data, Environment, WifiNetwork, Notification } from "data.slint";
+import { MediaPage } from "media.slint";
+import { AttachDialog, CreateDiskDialog, AddShareDialog, FileConflictDialog, IncomingFilesDialog } from "media-dialogs.slint";
+import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer } from "data.slint";
 import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
 import { ListRow } from "lists.slint";
 import { Scrim } from "dialog.slint";
 import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } from "flyouts.slint";
 import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Data, Environment, WifiNetwork, Notification, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -50,7 +52,10 @@ export component Manager inherits Window {
                 root.switch-to(index);
             }
         }
-        if Navigation.page != PageId.environments: Rectangle {
+        if Navigation.page == PageId.media: MediaPage {
+            vertical-stretch: 1;
+        }
+        if Navigation.page != PageId.environments && Navigation.page != PageId.media: Rectangle {
             vertical-stretch: 1;
         }
     }
@@ -128,6 +133,27 @@ export component Manager inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             environment-name: root.environment-name;
+        }
+        if Navigation.overlay == Overlay.attach-media: AttachDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            image-name: Data.disc-images.length > 0 ? Data.disc-images[0].cells[0] : "";
+        }
+        if Navigation.overlay == Overlay.create-disk: CreateDiskDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.add-share: AddShareDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.file-conflict: FileConflictDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.localsend-incoming: IncomingFilesDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
         }
         if Navigation.overlay == Overlay.new-environment: NewEnvironmentWizard {
             x: (parent.width - self.width) / 2;

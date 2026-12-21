@@ -1,0 +1,558 @@
+import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Bevel, BevelButton, Toolbar, TabbedPage, ListPage } from "widgets.slint";
+import { CheckBox, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
+import { UsageMeter, SegmentedProgress } from "meters.slint";
+import { Data, MediaPlace } from "data.slint";
+import { Navigation, Overlay } from "state.slint";
+
+component MediaRow inherits CompactRow {
+    in property <int> section;
+
+    selected: Navigation.media-section == root.section;
+    clicked => {
+        Navigation.media-section = root.section;
+        Navigation.media-tab = 0;
+    }
+}
+
+component MediaSidebar inherits CompactSidebar {
+    VerticalLayout {
+        alignment: start;
+        vertical-stretch: 1;
+
+        SidebarHeading {
+            text: "Backplane";
+        }
+        MediaRow {
+            section: 0;
+            icon: Icons.hdd;
+            label: "System volume";
+            usage: Data.system-volume.used;
+        }
+
+        SidebarHeading {
+            text: "Attached";
+        }
+        for drive[index] in Data.attached-drives: MediaRow {
+            section: 100 + index;
+            icon: drive.icon;
+            label: drive.name;
+        }
+
+        SidebarHeading {
+            text: "Network";
+        }
+        for location[index] in Data.network-locations: MediaRow {
+            section: 200 + index;
+            icon: location.icon;
+            label: location.name;
+        }
+    }
+
+    VerticalLayout {
+        padding-bottom: 4px;
+
+        MediaRow {
+            section: 1;
+            icon: Icons.broadcast;
+            label: "LocalSend";
+        }
+        MediaRow {
+            section: 2;
+            icon: Icons.hdd-network;
+            label: "SFTP server";
+        }
+        MediaRow {
+            section: 3;
+            icon: Icons.arrow-left-right;
+            label: "Transfers (\{Data.transfer-count})";
+        }
+    }
+}
+
+/// A disc, drawn in rings, for the details pane.
+component DiscArt inherits Rectangle {
+    width: 72px;
+    height: 72px;
+
+    Rectangle {
+        border-radius: self.width / 2;
+        background: Theme.face;
+        border-width: 1px;
+        border-color: Theme.tab-edge;
+    }
+
+    Rectangle {
+        width: 52px;
+        height: 52px;
+        border-radius: self.width / 2;
+        background: Theme.page;
+    }
+
+    Rectangle {
+        width: 38px;
+        height: 38px;
+        border-radius: self.width / 2;
+        background: Theme.face;
+    }
+
+    Rectangle {
+        width: 21px;
+        height: 21px;
+        border-radius: self.width / 2;
+        background: Theme.page;
+        border-width: 1px;
+        border-color: Theme.button-ring;
+    }
+
+    Rectangle {
+        width: 11px;
+        height: 11px;
+        border-radius: self.width / 2;
+        background: Theme.page;
+        border-width: 1px;
+        border-color: Theme.tab-edge;
+    }
+}
+
+component DetailsPane inherits Rectangle {
+    in property <ListRow> item;
+
+    height: 108px;
+    background: Theme.face;
+
+    Bevel {
+        kind: header;
+    }
+
+    HorizontalLayout {
+        padding-top: 8px;
+        padding-bottom: 8px;
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        VerticalLayout {
+            alignment: center;
+
+            DiscArt { }
+        }
+
+        Rectangle {
+            width: 1px;
+            background: Theme.tab-edge;
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            alignment: center;
+            horizontal-stretch: 1;
+
+            GroupTitle {
+                text: root.item.cells[0];
+                font-size: Theme.label-size;
+            }
+            ValueRow {
+                label: "Type:";
+                value: root.item.cells[3];
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Size:";
+                value: root.item.cells[1];
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Location:";
+                value: root.item.cells[4];
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Checksum:";
+                value: root.item.cells[5];
+                label-width: 72px;
+            }
+        }
+    }
+}
+
+component SystemVolume inherits ListPage {
+    in-out property <int> selected: 0;
+
+    Toolbar {
+        BevelButton {
+            icon: Icons.hdd;
+            label: "CD/DVD images";
+            menu: true;
+        }
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Create";
+            clicked => {
+                Navigation.overlay = Overlay.create-disk;
+            }
+        }
+        BevelButton {
+            icon: Icons.box-arrow-in-down-left;
+            label: "Import";
+        }
+        BevelButton {
+            icon: Icons.box-arrow-up-right;
+            label: "Export";
+        }
+        BevelButton {
+            icon: Icons.hdd;
+            label: "Attach";
+            menu: true;
+            clicked => {
+                Navigation.overlay = Overlay.attach-media;
+            }
+        }
+    }
+
+    ListView {
+        vertical-stretch: 1;
+        columns: [{ title: "Name" }, { title: "Size", width: 136px, numeric: true }, { title: "Attached to", width: 136px }];
+        rows: Data.disc-images;
+        selected <=> root.selected;
+    }
+
+    if root.selected >= 0 && root.selected < Data.disc-images.length: DetailsPane {
+        item: Data.disc-images[root.selected];
+    }
+}
+
+/// The files on a drive or a network location.
+component Browser inherits ListPage {
+    in property <MediaPlace> place;
+    in property <bool> network;
+    in-out property <int> selected: 0;
+
+    Toolbar {
+        BevelButton {
+            icon: Icons.arrow-left;
+            label: "Up";
+        }
+        BevelButton {
+            icon: Icons.copy;
+            label: "Copy to System volume";
+        }
+        BevelButton {
+            icon: Icons.info-circle;
+            label: "Properties";
+        }
+        BevelButton {
+            icon: root.network ? Icons.x-lg : Icons.eject;
+            label: root.network ? "Disconnect" : "Safely remove";
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 6px;
+
+        Icon {
+            source: root.place.icon;
+        }
+        Text {
+            text: "\{root.place.name} › /";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    ListView {
+        vertical-stretch: 1;
+        columns: [{ title: "Name" }, { title: "Size", width: 96px, numeric: true }, { title: "Type", width: 120px }];
+        rows: Data.usb-files;
+        selected <=> root.selected;
+    }
+
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 8px;
+
+        Text {
+            text: root.place.kind;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.place.used-text;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+
+            UsageMeter {
+                width: 120px;
+                height: 10px;
+                value: root.place.used;
+            }
+        }
+    }
+}
+
+component LocalSend inherits TabbedPage {
+    tabs: ["Receive", "Send", "Settings"];
+    current <=> Navigation.media-tab;
+
+    if Navigation.media-tab == 0: VerticalLayout {
+        padding-top: 60px;
+        spacing: 16px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Image {
+                width: 128px;
+                height: 128px;
+                source: @image-url("../icons/presence.svg");
+                colorize: Theme.accent;
+            }
+        }
+
+        Text {
+            text: Data.localsend-name;
+            font-family: Theme.title-font;
+            font-size: 32px;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+
+            VerticalLayout {
+                spacing: 2px;
+
+                for address[index] in Data.localsend-addresses: HorizontalLayout {
+                    Text {
+                        width: 110px;
+                        text: index == 0 ? "IP:" : "";
+                    }
+                    Text {
+                        width: 110px;
+                        text: address;
+                    }
+                }
+                HorizontalLayout {
+                    Text {
+                        width: 110px;
+                        text: "Port:";
+                    }
+                    Text {
+                        width: 110px;
+                        text: Data.localsend-port;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+
+            VerticalLayout {
+                width: 172px;
+                spacing: 6px;
+
+                BevelButton {
+                    icon: Icons.globe;
+                    label: "Receive via link";
+                }
+                BevelButton {
+                    icon: Icons.gear-wide-connected;
+                    label: "Settings";
+                    clicked => {
+                        Navigation.media-tab = 2;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component SftpServer inherits TabbedPage {
+    tabs: ["Status", "Access", "Settings", "Connections"];
+    current <=> Navigation.media-tab;
+
+    if Navigation.media-tab == 0: VerticalLayout {
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                alignment: center;
+
+                Image {
+                    width: 32px;
+                    height: 32px;
+                    source: Data.sftp-running ? Icons.check-circle : Icons.stop-fill;
+                    colorize: Data.sftp-running ? Theme.usage : Theme.muted;
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                alignment: center;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: Data.sftp-running ? "Running" : "Stopped";
+                    font-family: Theme.title-font;
+                    font-size: Theme.heading-size;
+                }
+                Text {
+                    text: "Other machines on the network can copy files to and from Backplane.";
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+
+                BevelButton {
+                    width: 96px;
+                    icon: Data.sftp-running ? Icons.stop-fill : Icons.play-fill;
+                    label: Data.sftp-running ? "Stop" : "Start";
+                }
+            }
+        }
+
+        GroupBox {
+            title: "Connect with";
+
+            ValueRow {
+                label: "Address";
+                value: Data.sftp-address;
+                label-width: 92px;
+            }
+            ValueRow {
+                label: "User name";
+                value: Data.sftp-user;
+                label-width: 92px;
+            }
+            ValueRow {
+                label: "Password";
+                value: "Shown once, when set";
+                label-width: 92px;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: "Host key";
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                PixelText {
+                    text: Data.sftp-host-key;
+                    light: true;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        GroupBox {
+            title: "Shared";
+
+            CheckBox {
+                label: "Disc images";
+                checked: true;
+            }
+            CheckBox {
+                label: "Incoming";
+                checked: true;
+            }
+            CheckBox {
+                label: "Virtual disks (read only)";
+            }
+        }
+
+        InfoStrip {
+            text: "Needs network access in the management VM.";
+        }
+    }
+}
+
+component Transfers inherits TabbedPage {
+    tabs: ["Active", "Queued", "Completed", "Failed"];
+    current <=> Navigation.media-tab;
+
+    if Navigation.media-tab == 0: VerticalLayout {
+        spacing: 12px;
+
+        GroupBox {
+            title: Data.active-transfer.name;
+
+            ValueRow {
+                label: "From:";
+                value: Data.active-transfer.from;
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "To:";
+                value: Data.active-transfer.to;
+                label-width: 72px;
+            }
+            SegmentedProgress {
+                value: Data.active-transfer.done;
+            }
+            HorizontalLayout {
+                Text {
+                    text: Data.active-transfer.amount;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                BevelButton {
+                    width: 96px;
+                    label: "Cancel";
+                }
+            }
+        }
+
+        ListView {
+            height: 120px;
+            columns: [{ title: "Name" }, { title: "Route", width: 200px }, { title: "Progress", width: 110px, numeric: true }];
+            rows: Data.transfers;
+        }
+    }
+}
+
+export component MediaPage inherits HorizontalLayout {
+    MediaSidebar { }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        if Navigation.media-section == 0: SystemVolume {
+            vertical-stretch: 1;
+        }
+        if Navigation.media-section >= 100 && Navigation.media-section < 100 + Data.attached-drives.length: Browser {
+            vertical-stretch: 1;
+            place: Data.attached-drives[Navigation.media-section - 100];
+        }
+        if Navigation.media-section >= 200 && Navigation.media-section < 200 + Data.network-locations.length: Browser {
+            vertical-stretch: 1;
+            place: Data.network-locations[Navigation.media-section - 200];
+            network: true;
+        }
+        if Navigation.media-section == 1: LocalSend {
+            vertical-stretch: 1;
+        }
+        if Navigation.media-section == 2: SftpServer {
+            vertical-stretch: 1;
+        }
+        if Navigation.media-section == 3: Transfers {
+            vertical-stretch: 1;
+        }
+    }
+}
