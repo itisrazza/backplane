@@ -17,6 +17,20 @@ export struct Environment {
     ran-for: string,
 }
 
+export struct WifiNetwork {
+    /// The signal's strength, as one of the Wi-Fi icons.
+    icon: image,
+    name: string,
+    secured: bool,
+    /// Connected, Saved, or nothing.
+    status: string,
+}
+
+export struct Notification {
+    icon: image,
+    text: string,
+}
+
 /// What the host tells the UI. Until the UI talks to backplaned, the program
 /// fills it with sample data.
 export global Data {
@@ -24,6 +38,24 @@ export global Data {
     in-out property <bool> has-primary;
     in-out property <bool> has-portable;
     in-out property <string> clock;
+
+    in-out property <bool> wifi-on: true;
+    in-out property <[WifiNetwork]> nearby-networks;
+    /// From 0 to 1, as are the battery's charge and the screen's brightness.
+    in-out property <float> volume;
+    in-out property <string> sound-output;
+    /// Where the sound goes instead, when an environment has the headset.
+    in-out property <string> sound-note;
+    in-out property <float> battery;
+    in-out property <string> battery-status;
+    in-out property <float> brightness;
+    /// The month the clock flyout shows, its first day's weekday counted from
+    /// Monday as 0, its length, and today's date in it.
+    in-out property <string> month;
+    in-out property <int> month-start;
+    in-out property <int> month-days;
+    in-out property <int> today;
+    in-out property <[Notification]> notifications;
     /// The primary environment that is running, if any.
     in-out property <string> running-primary;
 

@@ -1,6 +1,6 @@
 //! The layout canvas's artboards, as states of the UI.
 
-use backplane_manager::{Manager, Navigation, Overlay, PageId};
+use backplane_manager::{Manager, Navigation, Overlay, PageId, StatusItem};
 use slint::ComponentHandle;
 
 /// Every scene, named after its artboard.
@@ -22,6 +22,11 @@ pub const NAMES: &[&str] = &[
     "Env-New-OS",
     "Env-New-Storage",
     "Env-New-Review",
+    "Flyout-WiFi",
+    "Flyout-Volume",
+    "Flyout-Battery",
+    "Flyout-Clock",
+    "Flyout-Power",
 ];
 
 /// Puts `manager`, already filled with sample data, into the scene `name`.
@@ -40,6 +45,10 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         environment(0, 0);
         navigation.set_wizard_step(step);
         navigation.set_overlay(Overlay::NewEnvironment);
+    };
+    let flyout = |item: StatusItem| {
+        environment(0, 0);
+        navigation.set_flyout(item);
     };
     match name {
         "Main" => environment(0, 0),
@@ -68,6 +77,11 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         "Env-New-OS" => wizard(1),
         "Env-New-Storage" => wizard(4),
         "Env-New-Review" => wizard(7),
+        "Flyout-WiFi" => flyout(StatusItem::Wifi),
+        "Flyout-Volume" => flyout(StatusItem::Volume),
+        "Flyout-Battery" => flyout(StatusItem::Battery),
+        "Flyout-Clock" => flyout(StatusItem::Clock),
+        "Flyout-Power" => flyout(StatusItem::Power),
         _ => return Err(format!("no scene named {name}; --list shows them")),
     }
     Ok(())

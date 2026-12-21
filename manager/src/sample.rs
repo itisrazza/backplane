@@ -2,7 +2,43 @@
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
-use crate::{Data, Environment, Icons, ListRow, Manager};
+use crate::{Data, Environment, Icons, ListRow, Manager, Notification, WifiNetwork};
+
+fn bar(data: &Data, icons: &Icons) {
+    data.set_clock("21:38".into());
+    let network = |icon: Image, name: &str, secured: bool, status: &str| WifiNetwork {
+        icon,
+        name: name.into(),
+        secured,
+        status: status.into(),
+    };
+    data.set_nearby_networks(model(vec![
+        network(icons.get_wifi(), "[Nistor]", true, "Connected"),
+        network(icons.get_wifi(), "[Nistor 5G]", true, "Saved"),
+        network(icons.get_wifi_2(), "[Neighbour]", true, ""),
+        network(icons.get_wifi_1(), "[Café free Wi-Fi]", false, ""),
+    ]));
+    data.set_volume(0.65);
+    data.set_sound_output("Built-in speakers".into());
+    data.set_sound_note("[headset] is with Windows XP".into());
+    data.set_battery(0.76);
+    data.set_battery_status("Charging, full in 40 minutes".into());
+    data.set_brightness(0.7);
+    data.set_month("December 2026".into());
+    data.set_month_start(1);
+    data.set_month_days(31);
+    data.set_today(22);
+    data.set_notifications(model(vec![
+        Notification {
+            icon: icons.get_cloud_arrow_down(),
+            text: "Backplane 1.01 is ready to install".into(),
+        },
+        Notification {
+            icon: icons.get_usb_symbol(),
+            text: "ARCHISO plugged in, kept on the host".into(),
+        },
+    ]));
+}
 
 /// Fills `manager` with the mockup's data.
 pub fn show_sample(manager: &Manager) {
@@ -20,7 +56,7 @@ pub fn show_sample(manager: &Manager) {
             .unwrap_or_default(),
     );
     data.set_environments(model(environments));
-    data.set_clock("21:38".into());
+    bar(&data, &icons);
 
     data.set_snapshots(rows(&[
         (icons.get_disc(), 0, &["Clean install", "[date]"]),

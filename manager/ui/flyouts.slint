@@ -1,0 +1,414 @@
+import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Bevel, BevelButton } from "widgets.slint";
+import { Slider, FormRow } from "forms.slint";
+import { Menu, MenuEntry, MenuEntryKind } from "menu.slint";
+import { Data, WifiNetwork } from "data.slint";
+
+/// A blue underlined link, such as the one at the foot of a flyout.
+export component Link inherits VerticalLayout {
+    in property <string> text;
+    callback clicked;
+
+    alignment: center;
+
+    label := Text {
+        text: root.text;
+        color: Theme.selection;
+    }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.selection;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// A panel that drops from a status icon on the bar: a head strip, the body,
+/// and a link to the settings behind it.
+component Flyout inherits Rectangle {
+    in property <string> title;
+    /// Pixel text at the right of the head, such as the battery's charge.
+    in property <string> aside;
+    in property <bool> aside-light;
+    in property <string> button-label;
+    in property <image> button-icon;
+    in property <length> button-width;
+    in property <string> link;
+    callback button-clicked;
+    callback link-clicked;
+
+    height: self.preferred-height;
+    background: Theme.page;
+
+    Bevel { }
+
+    VerticalLayout {
+        Rectangle {
+            height: 32px;
+            background: Theme.face;
+
+            Bevel {
+                kind: header;
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+
+                PixelText {
+                    text: root.title;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                if root.aside != "": PixelText {
+                    text: root.aside;
+                    light: root.aside-light;
+                    vertical-alignment: center;
+                }
+                if root.button-label != "": VerticalLayout {
+                    alignment: center;
+
+                    BevelButton {
+                        width: root.button-width;
+                        icon: root.button-icon;
+                        label: root.button-label;
+                        clicked => {
+                            root.button-clicked();
+                        }
+                    }
+                }
+            }
+        }
+
+        @children
+
+        Rectangle {
+            height: 32px;
+
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.divider;
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                alignment: start;
+
+                Link {
+                    text: root.link;
+                    clicked => {
+                        root.link-clicked();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component WifiRow inherits Rectangle {
+    in property <WifiNetwork> network;
+    in property <bool> selected;
+
+    property <color> ink: root.selected ? Theme.on-selection : Theme.ink;
+
+    height: 30px;
+    background: root.selected ? Theme.selection : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        Icon {
+            source: root.network.icon;
+            colorize: root.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.network.name;
+            color: root.ink;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.network.secured: Icon {
+            source: Icons.lock;
+            colorize: root.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.network.status != "": Text {
+            text: root.network.status;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component WifiFlyout inherits Flyout {
+    callback settings();
+
+    width: 280px;
+    title: "Wi-Fi";
+    button-label: Data.wifi-on ? "On" : "Off";
+    button-width: 56px;
+    link: "Network settings…";
+    link-clicked => {
+        root.settings();
+    }
+
+    VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: 4px;
+
+        for network[index] in Data.nearby-networks: WifiRow {
+            network: network;
+            selected: network.status == "Connected";
+        }
+    }
+}
+
+/// A slider between two icons, as in the sound and battery flyouts.
+component IconSlider inherits HorizontalLayout {
+    in property <image> low;
+    in property <image> high;
+    in-out property <float> value;
+
+    spacing: 8px;
+    height: 20px;
+
+    if root.low.width > 0: Icon {
+        source: root.low;
+        y: (parent.height - self.height) / 2;
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+
+        Slider {
+            value <=> root.value;
+        }
+    }
+    if root.high.width > 0: Icon {
+        source: root.high;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+export component VolumeFlyout inherits Flyout {
+    callback settings();
+
+    width: 280px;
+    title: "Sound";
+    button-label: "Mute";
+    button-icon: Icons.volume-mute;
+    button-width: 80px;
+    link: "Sound settings…";
+    link-clicked => {
+        root.settings();
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        IconSlider {
+            low: Icons.volume-down;
+            high: Icons.volume-up-fill;
+            value: Data.volume;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text {
+                text: "Output";
+                vertical-alignment: center;
+            }
+            BevelButton {
+                horizontal-stretch: 1;
+                label: Data.sound-output;
+                menu: true;
+            }
+        }
+
+        if Data.sound-note != "": HorizontalLayout {
+            spacing: 8px;
+
+            Icon {
+                source: Icons.bluetooth;
+            }
+            Text {
+                text: Data.sound-note;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component BatteryFlyout inherits Flyout {
+    callback settings();
+
+    width: 264px;
+    title: "Battery";
+    aside: "\{round(Data.battery * 100)}%";
+    link: "Power settings…";
+    link-clicked => {
+        root.settings();
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        Rectangle {
+            height: 14px;
+            background: Theme.page;
+
+            Bevel {
+                kind: sunken;
+            }
+
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: (parent.width - 2px) * Data.battery;
+                height: parent.height - 2px;
+                background: Theme.usage;
+            }
+        }
+
+        Text {
+            text: Data.battery-status;
+            wrap: word-wrap;
+        }
+
+        FormRow {
+            label: "Brightness";
+
+            IconSlider {
+                low: Icons.brightness-high;
+                value: Data.brightness;
+            }
+        }
+    }
+}
+
+/// A month, Monday first, with today picked out.
+component Calendar inherits VerticalLayout {
+    property <int> weeks: (Data.month-start + Data.month-days + 6) / 7;
+    property <[string]> weekdays: ["M", "T", "W", "T", "F", "S", "S"];
+
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+    spacing: 2px;
+
+    HorizontalLayout {
+        spacing: 2px;
+
+        for weekday in root.weekdays: Text {
+            text: weekday;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+
+    for week in floor(root.weeks): HorizontalLayout {
+        spacing: 2px;
+        height: 22px;
+
+        for weekday in 7: cell := Rectangle {
+            property <int> day: week * 7 + weekday - Data.month-start + 1;
+            property <bool> today: self.day == Data.today;
+
+            horizontal-stretch: 1;
+            background: self.today ? Theme.selection : transparent;
+
+            if cell.day >= 1 && cell.day <= Data.month-days: Text {
+                text: cell.day;
+                color: cell.today ? Theme.on-selection : Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component ClockFlyout inherits Flyout {
+    callback settings();
+
+    width: 264px;
+    title: Data.month;
+    aside: Data.clock;
+    aside-light: true;
+    link: "Date and time settings…";
+    link-clicked => {
+        root.settings();
+    }
+
+    Calendar { }
+
+    Rectangle {
+        height: 1px;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+
+        GroupTitle {
+            text: "Notifications";
+            font-size: Theme.label-size;
+        }
+
+        for notification in Data.notifications: HorizontalLayout {
+            spacing: 8px;
+
+            VerticalLayout {
+                alignment: center;
+
+                Icon {
+                    source: notification.icon;
+                }
+            }
+            Text {
+                text: notification.text;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component PowerFlyout inherits Menu {
+    width: 220px;
+    height: self.preferred-height;
+    entries: [
+        { kind: MenuEntryKind.command, icon: Icons.display, label: Data.running-primary != "" ? "Return to " + Data.running-primary : "Return to Backplane" },
+        { kind: MenuEntryKind.command, icon: Icons.x-lg, label: "Close the manager" },
+        { kind: MenuEntryKind.separator },
+        { kind: MenuEntryKind.command, icon: Icons.moon, label: "Suspend" },
+        { kind: MenuEntryKind.command, icon: Icons.arrow-clockwise, label: "Restart" },
+        { kind: MenuEntryKind.command, icon: Icons.power, label: "Shut down" },
+    ];
+    highlighted: 0;
+}

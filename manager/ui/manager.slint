@@ -2,13 +2,14 @@ import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { TopBar } from "top-bar.slint";
 import { EnvironmentsPage } from "environments.slint";
-import { Data, Environment } from "data.slint";
+import { Data, Environment, WifiNetwork, Notification } from "data.slint";
 import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
 import { ListRow } from "lists.slint";
 import { Scrim } from "dialog.slint";
+import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } from "flyouts.slint";
 import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Data, Environment, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { Data, Environment, WifiNetwork, Notification, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -73,6 +74,45 @@ export component Manager inherits Window {
     if Navigation.overlay == Overlay.power-menu: PowerMenu {
         x: root.width - self.width - 8px;
         y: 119px;
+    }
+
+    // Each flyout's right edge is 8 px right of its icon's cell.
+    if Navigation.flyout == StatusItem.wifi: WifiFlyout {
+        x: root.width - self.width - 112px;
+        y: Theme.bar-height;
+        settings => {
+            root.open-page(PageId.network);
+        }
+    }
+    if Navigation.flyout == StatusItem.volume: VolumeFlyout {
+        x: root.width - self.width - 88px;
+        y: Theme.bar-height;
+        settings => {
+            root.open-page(PageId.system);
+        }
+    }
+    if Navigation.flyout == StatusItem.battery: BatteryFlyout {
+        x: root.width - self.width - 64px;
+        y: Theme.bar-height;
+        settings => {
+            root.open-page(PageId.system);
+        }
+    }
+    if Navigation.flyout == StatusItem.clock: ClockFlyout {
+        x: root.width - self.width - 16px;
+        y: Theme.bar-height;
+        settings => {
+            root.open-page(PageId.system);
+        }
+    }
+    if Navigation.flyout == StatusItem.power: PowerFlyout {
+        x: root.width - self.width - 4px;
+        y: Theme.bar-height;
+    }
+
+    function open-page(page: PageId) {
+        Navigation.close-overlay();
+        Navigation.page = page;
     }
 
     if root.modal: Scrim {
