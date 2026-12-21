@@ -10,3 +10,9 @@ path = "host/displayd/src/qemu/keymap.rs"
 precedence = "override"
 SPDX-FileCopyrightText = "keycodemapdb contributors"
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "manager/fonts/IBMPlexMono-*.ttf"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 IBM Corp."
+SPDX-License-Identifier = "OFL-1.1"

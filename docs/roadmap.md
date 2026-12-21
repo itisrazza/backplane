@@ -36,6 +36,10 @@
 - Fast-booting VM with the configuration UI.
 - vsock control API.
 - Outside access for portable VMs.
+- The image boots in QEMU without KVM and shows the Slint UI.
+- Follow-ups:
+  - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
+  - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.
 
 ### 5. Native feel
 
@@ -56,7 +60,5 @@
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
-- **Management VM UI toolkit:** what the single UI program draws with.
-- **Management VM network access:** local only, or reachable over the network like ESXi?
 - **Outside access for portable VMs:** what it covers (network, files, devices) and how the management VM provides it.
 - **Background VMs:** keep running, or pause when not in the foreground?

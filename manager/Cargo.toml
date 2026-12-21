@@ -1,0 +1,20 @@
+[package]
+name = "backplane-manager"
+version = "0.1.0"
+edition.workspace = true
+# Slint needs a newer Rust than the host services.
+rust-version = "1.95"
+license.workspace = true
+
+[dependencies]
+rustix = { version = "1.1.6", features = ["fs", "mount", "stdio", "system"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-linuxkms-noseat", "renderer-software"] }
+thiserror = "2.0.21"
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[lints]
+workspace = true

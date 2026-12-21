@@ -1,0 +1,28 @@
+import "../fonts/IBMPlexMono-Regular.ttf";
+import "../fonts/IBMPlexMono-Bold.ttf";
+
+export component Setup inherits Window {
+    in property <string> status: "Starting…";
+
+    default-font-family: "IBM Plex Mono";
+    background: #0000aa;
+
+    VerticalLayout {
+        padding: 32px;
+        spacing: 16px;
+        alignment: start;
+
+        Text {
+            text: "Backplane Setup";
+            font-size: 32px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        Text {
+            text: root.status;
+            font-size: 20px;
+            color: #c0c0c0;
+        }
+    }
+}

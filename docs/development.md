@@ -14,6 +14,7 @@
 | `host/protocol/` | Messages between the host services |
 | `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
+| `manager/` | The management VM's UI program |
 | `guest/win-9x/` | Guest drivers for Windows 9x |
 | `guest/win-nt/` | Guest drivers for Windows NT (2000, XP) |
 | `guest/win-vista/` | Guest drivers for Windows Vista and 7 |
@@ -79,6 +80,12 @@ keep = ["8087:0a2b"]
 ```
 
 `target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running portable VM, and `backplanectl usb return <port>` gives it back to the primary VM.
+
+## Running the management VM
+
+`os/bp-manager` builds the [management VM](management-vm.md)'s kernel and initramfs with Nix. `just manager-run` builds them into `target/bp-manager` and boots them in QEMU. It does not use KVM, so it also runs in WSL, slowly; pass `-enable-kvm` on the laptop. Kernel messages and the UI's log go to the terminal through the serial console.
+
+The kernel is `tinyconfig` with the options in `os/bp-manager/kernel.config`, all built in. The build fails if one of them does not make it into the final configuration, as happens when its dependencies are missing.
 
 ## Staying in control
 

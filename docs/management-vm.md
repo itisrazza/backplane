@@ -10,8 +10,10 @@ The management VM provides Backplane's configuration UI. Think of it as a BIOS s
 
 ## Structure
 
-- A small Linux kernel and initramfs, with no general-purpose userland.
-- A single UI program that draws directly to the VM's display and reads input from it. There is no browser and no window system.
+- A small Linux kernel, built by Backplane with only the drivers the VM needs, and an initramfs with no general-purpose userland.
+- A single UI program, which is also the VM's init. It draws with [Slint](https://slint.dev) straight to the VM's display through KMS, and reads input through libinput. There is no browser and no window system.
+- `udevd`, which libinput needs to recognise the keyboard and pointer.
+- No network device. It reaches the host only through the control API.
 - The VM's display reaches the screen through `displayd`, like any other VM.
 
 ## Lifecycle

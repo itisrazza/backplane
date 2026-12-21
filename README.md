@@ -19,4 +19,6 @@ Start with the [overview](docs/overview.md). [Development](docs/development.md) 
 
 Backplane is licensed under the [GNU General Public License v2.0 or later](LICENSES/GPL-2.0-or-later.txt).
 
+The management VM's UI program links [Slint](https://slint.dev), which is licensed under the GPL v3.0 only, so that program as built is covered by the GPL v3.0.
+
 Some files come from other projects and keep their own licences. The repository follows the [REUSE](https://reuse.software/) specification: [REUSE.toml](REUSE.toml) records which licence covers which files, and the licence texts are in [LICENSES](LICENSES/).

@@ -36,3 +36,15 @@ install-units:
     echo "PATH=$(nix --extra-experimental-features 'nix-command flakes' build ./os/nix-dev#qemu --no-link --print-out-paths)/bin" > ~/.config/backplane/dev.env
     systemctl --user link {{justfile_directory()}}/os/nix-dev/systemd/*.service
     systemctl --user daemon-reload
+
+# Build the management VM's kernel and initramfs with Nix, into target/bp-manager
+manager-image:
+    nix build ./os/bp-manager -o target/bp-manager
+
+# Boot the management VM in QEMU, without KVM unless given -enable-kvm
+manager-run *args: manager-image
+    qemu-system-x86_64 -M q35 -m 512 \
+        -kernel target/bp-manager/bzImage -initrd target/bp-manager/initrd \
+        -append "console=ttyS0" -serial stdio -nic none \
+        -vga none -device virtio-gpu-pci -device virtio-keyboard-pci -device virtio-tablet-pci \
+        {{args}}
