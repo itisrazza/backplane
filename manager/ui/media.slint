@@ -1,5 +1,5 @@
 import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
-import { Icons } from "icons.slint";
+import { Icons, LargeIcons } from "icons.slint";
 import { Bevel, BevelButton, Toolbar, TabbedPage, ListPage } from "widgets.slint";
 import { CheckBox, ValueRow, GroupBox, InfoStrip } from "forms.slint";
 import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
@@ -392,7 +392,7 @@ component SftpServer inherits TabbedPage {
                 Image {
                     width: 32px;
                     height: 32px;
-                    source: Data.sftp-running ? Icons.check-circle : Icons.stop-fill;
+                    source: Data.sftp-running ? LargeIcons.check-circle : LargeIcons.stop-fill;
                     colorize: Data.sftp-running ? Theme.usage : Theme.muted;
                 }
             }

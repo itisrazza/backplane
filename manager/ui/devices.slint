@@ -1,0 +1,415 @@
+import { Theme, Icon, GroupTitle } from "theme.slint";
+import { Icons, LargeIcons } from "icons.slint";
+import { Bevel, BevelButton, PageHeader, PropertyTabs, SettingsFooter } from "widgets.slint";
+import { CheckBox, RadioButton, Dropdown, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
+import { Data, Device } from "data.slint";
+import { Navigation, Overlay } from "state.slint";
+
+component DeviceRow inherits CompactRow {
+    in property <int> section;
+
+    selected: Navigation.devices-section == root.section;
+    clicked => {
+        Navigation.devices-section = root.section;
+        Navigation.device-tab = 0;
+    }
+}
+
+component DevicesSidebar inherits CompactSidebar {
+    VerticalLayout {
+        alignment: start;
+        vertical-stretch: 1;
+
+        SidebarHeading {
+            text: "USB (\{Data.usb-devices.length})";
+        }
+        for device[index] in Data.usb-devices: DeviceRow {
+            section: 100 + index;
+            icon: device.icon;
+            label: device.name;
+        }
+        DeviceRow {
+            section: 1;
+            icon: Icons.list-task;
+            label: "Assignment rules";
+        }
+
+        SidebarHeading {
+            text: "Bluetooth (\{Data.bluetooth-devices.length})";
+        }
+        for device[index] in Data.bluetooth-devices: DeviceRow {
+            section: 200 + index;
+            icon: device.icon;
+            label: device.name;
+        }
+        CompactRow {
+            icon: Icons.plus-lg;
+            label: "Pair a device…";
+            clicked => {
+                Navigation.overlay = Overlay.pair-device;
+            }
+        }
+
+        // The built-in devices, under the headings their order implies.
+        for device[index] in Data.built-in-devices: VerticalLayout {
+            if index == 0 || index == 1 || index == 3: SidebarHeading {
+                text: index == 0 ? "Storage" : index == 1 ? "Input" : "Multimedia";
+            }
+            DeviceRow {
+                section: 300 + index;
+                icon: device.icon;
+                label: device.name;
+            }
+        }
+    }
+}
+
+/// Labelled values in a group box.
+component Properties inherits GroupBox {
+    in property <[ListRow]> rows;
+
+    for row in root.rows: ValueRow {
+        label: row.cells[0];
+        value: row.cells[1];
+        label-width: 72px;
+    }
+}
+
+/// The lead of a device's General tab: its icon, large, and where it is.
+component DeviceLead inherits HorizontalLayout {
+    in property <Device> device;
+
+    spacing: 12px;
+
+    Rectangle {
+        width: 64px;
+        height: 64px;
+        background: Theme.face;
+
+        Bevel {
+            kind: header;
+        }
+
+        Image {
+            width: 40px;
+            height: 40px;
+            source: root.device.icon;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 2px;
+        alignment: center;
+        horizontal-stretch: 1;
+
+        GroupTitle {
+            text: root.device.status;
+            font-size: Theme.label-size;
+        }
+        Text {
+            text: root.device.status-note;
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// The General tab for most devices: the lead, if the device can be given to
+/// an environment, its properties, and a note.
+component GeneralTab inherits VerticalLayout {
+    in property <Device> device;
+    in property <image> large-icon;
+
+    spacing: 12px;
+
+    if root.device.status != "": DeviceLead {
+        device: {
+            icon: root.large-icon,
+            status: root.device.status,
+            status-note: root.device.status-note,
+        };
+    }
+    Properties {
+        title: root.device.first-title;
+        rows: root.device.first;
+    }
+    if root.device.second-title != "": Properties {
+        title: root.device.second-title;
+        rows: root.device.second;
+    }
+    if root.device.note != "": InfoStrip {
+        text: root.device.note;
+    }
+}
+
+/// Where a USB device goes when it is plugged in.
+component AssignmentTab inherits VerticalLayout {
+    in-out property <int> choice: 1;
+
+    spacing: 12px;
+
+    RadioButton {
+        label: "Kept by the host";
+        checked: root.choice == 0;
+        clicked => {
+            root.choice = 0;
+        }
+    }
+    RadioButton {
+        label: "Goes to the running primary environment";
+        checked: root.choice == 1;
+        clicked => {
+            root.choice = 1;
+        }
+    }
+    RadioButton {
+        label: "Redirected to a portable environment";
+        checked: root.choice == 2;
+        clicked => {
+            root.choice = 2;
+        }
+    }
+    FormRow {
+        label: "Environment";
+
+        Dropdown {
+            width: 220px;
+            options: ["Windows XP", "Windows 2000", "Windows 7"];
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+    CheckBox {
+        label: "Always keep this device on the host (usb.keep)";
+    }
+    InfoStrip {
+        text: "The host cannot browse this drive while an environment has it.";
+    }
+}
+
+component BluetoothTab inherits VerticalLayout {
+    in property <Device> device;
+    in-out property <bool> host;
+
+    spacing: 12px;
+
+    Properties {
+        title: root.device.first-title;
+        rows: root.device.first;
+    }
+    GroupBox {
+        title: "Used by";
+
+        RadioButton {
+            label: "The host (Backplane's own sound)";
+            checked: root.host;
+            clicked => {
+                root.host = true;
+            }
+        }
+        RadioButton {
+            label: "The running primary environment";
+            checked: !root.host;
+            clicked => {
+                root.host = false;
+            }
+        }
+    }
+    CheckBox {
+        label: "Reconnect automatically";
+        checked: true;
+    }
+}
+
+/// Tabs over a padded column, with Revert and Apply under them when the tab
+/// has settings.
+component DeviceTabs inherits VerticalLayout {
+    in property <[string]> tabs;
+    in property <bool> settings;
+
+    PropertyTabs {
+        tabs: root.tabs;
+        current <=> Navigation.device-tab;
+    }
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: start;
+
+        @children
+    }
+
+    if root.settings: SettingsFooter { }
+}
+
+component UsbDetails inherits VerticalLayout {
+    in property <Device> device;
+
+    PageHeader {
+        title: root.device.name;
+        subtitle: root.device.subtitle;
+
+        BevelButton {
+            icon: Icons.box-arrow-up-right;
+            label: "Release";
+        }
+        BevelButton {
+            icon: Icons.arrow-clockwise;
+            label: "Rescan";
+        }
+    }
+
+    DeviceTabs {
+        vertical-stretch: 1;
+        tabs: ["General", "Assignment", "Details", "Events"];
+        settings: Navigation.device-tab == 1;
+
+        if Navigation.device-tab == 0: GeneralTab {
+            device: root.device;
+            large-icon: LargeIcons.usb-plug;
+        }
+        if Navigation.device-tab == 1: AssignmentTab { }
+    }
+}
+
+component BluetoothDetails inherits VerticalLayout {
+    in property <Device> device;
+
+    PageHeader {
+        title: root.device.name;
+        subtitle: root.device.subtitle;
+
+        BevelButton {
+            icon: Icons.x-circle;
+            label: "Disconnect";
+        }
+        BevelButton {
+            icon: Icons.trash;
+            label: "Forget";
+        }
+    }
+
+    DeviceTabs {
+        vertical-stretch: 1;
+        tabs: ["General", "Assignment", "Details", "Events"];
+
+        if Navigation.device-tab == 0: BluetoothTab {
+            device: root.device;
+        }
+    }
+}
+
+component BuiltInDetails inherits VerticalLayout {
+    in property <Device> device;
+
+    PageHeader {
+        title: root.device.name;
+        subtitle: root.device.subtitle;
+        commands: false;
+    }
+
+    DeviceTabs {
+        vertical-stretch: 1;
+        tabs: ["General", "Details", "Events"];
+
+        if Navigation.device-tab == 0: GeneralTab {
+            device: root.device;
+        }
+    }
+}
+
+component AssignmentRules inherits VerticalLayout {
+    in-out property <int> selected: 0;
+    in-out property <bool> keep;
+
+    PageHeader {
+        title: "Assignment rules";
+        subtitle: "Where USB devices go when they are plugged in";
+
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Add rule";
+        }
+        BevelButton {
+            icon: Icons.trash;
+            label: "Remove";
+        }
+    }
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        ListView {
+            height: 124px;
+            columns: [{ title: "ID", width: 96px }, { title: "Device" }, { title: "Rule", width: 140px }];
+            rows: Data.device-rules;
+            selected <=> root.selected;
+        }
+        GroupBox {
+            title: "Everything else";
+
+            RadioButton {
+                label: "Goes to the running primary environment";
+                checked: !root.keep;
+                clicked => {
+                    root.keep = false;
+                }
+            }
+            RadioButton {
+                label: "Stays on the host until assigned by hand";
+                checked: root.keep;
+                clicked => {
+                    root.keep = true;
+                }
+            }
+        }
+        InfoStrip {
+            text: "Hubs, keyboards and mice always stay on the host. Rules are usb.keep in settings.";
+        }
+    }
+
+    SettingsFooter { }
+}
+
+export component DevicesPage inherits HorizontalLayout {
+    property <int> section: Navigation.devices-section;
+
+    DevicesSidebar { }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        if root.section == 1: AssignmentRules {
+            vertical-stretch: 1;
+        }
+        if root.section >= 100 && root.section < 100 + Data.usb-devices.length: UsbDetails {
+            vertical-stretch: 1;
+            device: Data.usb-devices[root.section - 100];
+        }
+        if root.section >= 200 && root.section < 200 + Data.bluetooth-devices.length: BluetoothDetails {
+            vertical-stretch: 1;
+            device: Data.bluetooth-devices[root.section - 200];
+        }
+        if root.section >= 300 && root.section < 300 + Data.built-in-devices.length: BuiltInDetails {
+            vertical-stretch: 1;
+            device: Data.built-in-devices[root.section - 300];
+        }
+    }
+}

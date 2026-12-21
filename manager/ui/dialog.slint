@@ -1,5 +1,5 @@
 import { Theme, Icon, PixelText } from "theme.slint";
-import { Icons } from "icons.slint";
+import { Icons, LargeIcons } from "icons.slint";
 import { Bevel, BevelButton } from "widgets.slint";
 
 export struct DialogButton {
@@ -127,7 +127,7 @@ export component AlertBody inherits HorizontalLayout {
         Image {
             width: 32px;
             height: 32px;
-            source: root.kind == AlertKind.warning ? Icons.exclamation-triangle : root.kind == AlertKind.error ? Icons.x-circle : root.kind == AlertKind.question ? Icons.question-circle : Icons.info-circle;
+            source: root.kind == AlertKind.warning ? LargeIcons.exclamation-triangle : root.kind == AlertKind.error ? LargeIcons.x-circle : root.kind == AlertKind.question ? LargeIcons.question-circle : LargeIcons.info-circle;
             colorize: root.kind == AlertKind.warning ? Theme.warning : root.kind == AlertKind.error ? Theme.danger : Theme.selection;
         }
     }

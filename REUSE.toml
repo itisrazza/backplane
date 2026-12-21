@@ -36,7 +36,7 @@ SPDX-FileCopyrightText = "2019-2024 The Bootstrap Authors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "manager/icons/bootstrap/*.svg"
+path = "manager/icons/bootstrap/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2019-2024 The Bootstrap Authors"
 SPDX-License-Identifier = "MIT"

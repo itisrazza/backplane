@@ -1,5 +1,6 @@
 //! Sample data in the shape backplaned will give, until the UI talks to it.
 
+mod devices;
 mod media;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -60,6 +61,7 @@ pub fn show_sample(manager: &Manager) {
     data.set_environments(model(environments));
     bar(&data, &icons);
     media::show(&data, &icons);
+    devices::show(&data, &icons);
 
     data.set_snapshots(rows(&[
         (icons.get_disc(), 0, &["Clean install", "[date]"]),

@@ -289,3 +289,41 @@ export component ListPage inherits VerticalLayout {
 
     @children
 }
+
+/// A page's title and subtitle, with its commands in a column at the right.
+export component PageHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    /// Whether there are commands to make room for.
+    in property <bool> commands: true;
+
+    padding: 8px;
+    spacing: 8px;
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: start;
+        horizontal-stretch: 1;
+
+        Text {
+            text: root.title;
+            font-family: Theme.title-font;
+            font-size: Theme.title-size;
+            overflow: elide;
+        }
+        Text {
+            text: root.subtitle;
+            font-size: Theme.label-size;
+            overflow: elide;
+        }
+    }
+
+    VerticalLayout {
+        width: root.commands ? 170px : 0;
+        spacing: 4px;
+        alignment: center;
+
+        @children
+    }
+}

@@ -1,0 +1,55 @@
+import { Theme, Icon, PixelText } from "theme.slint";
+import { Icons } from "icons.slint";
+import { GroupBox } from "forms.slint";
+import { ListView } from "lists.slint";
+import { Dialog } from "dialog.slint";
+import { Data } from "data.slint";
+import { Navigation } from "state.slint";
+
+export component PairDeviceDialog inherits Dialog {
+    in-out property <int> selected: 0;
+    property <string> name: root.selected >= 0 && root.selected < Data.nearby-bluetooth.length ? Data.nearby-bluetooth[root.selected].cells[0] : "";
+
+    width: 440px;
+    title: "Pair a device";
+    icon: Icons.bluetooth;
+    buttons: [{ label: "Cancel" }, { label: "Pair", default: true }];
+    button-clicked => {
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Icon {
+            source: Icons.hourglass-split;
+        }
+        Text {
+            text: "Looking for devices. Put the device in pairing mode.";
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+    }
+
+    ListView {
+        height: 100px;
+        columns: [{ title: "Device" }, { title: "Signal", width: 80px }];
+        rows: Data.nearby-bluetooth;
+        selected <=> root.selected;
+    }
+
+    GroupBox {
+        title: "Pairing code";
+
+        PixelText {
+            text: "482 913";
+        }
+        Text {
+            text: "Check this matches on \{root.name}, or type it there and press Enter.";
+            wrap: word-wrap;
+        }
+    }
+}

@@ -52,6 +52,22 @@ export struct Transfer {
     amount: string,
 }
 
+/// A device on the host, as the Devices page shows it: what it is, where it
+/// is in use, and two groups of properties, each a label and a value.
+export struct Device {
+    icon: image,
+    name: string,
+    subtitle: string,
+    /// Where it is in use, for the lead of the General tab.
+    status: string,
+    status-note: string,
+    first-title: string,
+    first: [ListRow],
+    second-title: string,
+    second: [ListRow],
+    note: string,
+}
+
 /// What the host tells the UI. Until the UI talks to backplaned, the program
 /// fills it with sample data.
 export global Data {
@@ -107,11 +123,14 @@ export global Data {
     in-out property <[ListRow]> transfers;
     in-out property <[ListRow]> attach-targets;
 
-    in-out property <[ListRow]> usb-devices;
+    in-out property <[Device]> usb-devices;
+    in-out property <[Device]> bluetooth-devices;
+    /// The internal disk, keyboard, touchpad, graphics and speakers, in
+    /// that order.
+    in-out property <[Device]> built-in-devices;
     in-out property <[ListRow]> device-rules;
-    in-out property <[ListRow]> bluetooth-devices;
-    in-out property <[ListRow]> input-devices;
-    in-out property <[ListRow]> graphics-devices;
+    /// Bluetooth devices in pairing mode: name, signal.
+    in-out property <[ListRow]> nearby-bluetooth;
 
     in-out property <[ListRow]> interfaces;
     in-out property <[ListRow]> wifi-networks;

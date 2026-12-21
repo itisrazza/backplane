@@ -1,5 +1,5 @@
 import { Theme, Icon, Heading, GroupTitle, PixelText } from "theme.slint";
-import { Icons } from "icons.slint";
+import { Icons, LargeIcons } from "icons.slint";
 import { Sidebar, SidebarItem, SidebarAction, SidebarEmpty } from "sidebar.slint";
 import { BevelButton, PropertyTabs, SettingsFooter, Sunken, Toolbar } from "widgets.slint";
 import { Field, TextArea, Dropdown, CheckBox, RadioButton, Slider, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
@@ -48,7 +48,7 @@ component NoEnvironments inherits VerticalLayout {
         alignment: center;
 
         Image {
-            source: Icons.box-fill;
+            source: LargeIcons.box-fill;
             width: 64px;
             height: 64px;
             colorize: Theme.icon-placeholder;
@@ -197,7 +197,7 @@ component ScreenPreview inherits Rectangle {
             alignment: center;
 
             Image {
-                source: Icons.display;
+                source: LargeIcons.display;
                 width: 32px;
                 height: 32px;
                 colorize: Theme.on-selection;

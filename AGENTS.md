@@ -23,6 +23,7 @@ Backplane runs old operating systems in VMs on modern hardware, aiming to be ind
 - Vendored or derived files keep their own licence: add the licence text to `LICENSES/` (download it from an authoritative source; never write licence text by hand) and an override in `REUSE.toml`.
 - `host/displayd/src/qemu/keymap.rs` is generated from keycodemapdb data (BSD-3-Clause) by `host/displayd/scripts/gen-keymap.py`. Regenerate it rather than editing it.
 - displayd's interrupt menu draws with generated assets: `host/displayd/fonts/*.psfu` from the PxPlus fonts (CC-BY-SA-4.0) by `scripts/gen-psf.py`, and `host/displayd/src/icons.rs` from Bootstrap Icons (MIT) by `scripts/gen-icons.py`. Regenerate them rather than editing them.
+- The management UI's `manager/ui/icons.slint` and the 64 px icons in `manager/icons/bootstrap/64/` are generated from the Bootstrap Icons beside them by `manager/scripts/gen-icons.py`. Regenerate them rather than editing them.
 
 ## displayd
 

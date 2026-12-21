@@ -32,6 +32,13 @@ pub const NAMES: &[&str] = &[
     "Media-Add-Share",
     "Media-Conflict",
     "Media-LocalSend-Incoming",
+    "Devices",
+    "Devices-General",
+    "Devices-Rules",
+    "Devices-Bluetooth",
+    "Devices-Pair",
+    "Devices-Input",
+    "Devices-Graphics",
     "Flyout-WiFi",
     "Flyout-Volume",
     "Flyout-Battery",
@@ -63,6 +70,12 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
     let media = |section: i32, overlay: Overlay| {
         navigation.set_page(PageId::Media);
         navigation.set_media_section(section);
+        navigation.set_overlay(overlay);
+    };
+    let device = |section: i32, tab: i32, overlay: Overlay| {
+        navigation.set_page(PageId::Devices);
+        navigation.set_devices_section(section);
+        navigation.set_device_tab(tab);
         navigation.set_overlay(overlay);
     };
     match name {
@@ -102,6 +115,13 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         "Media-Add-Share" => media(0, Overlay::AddShare),
         "Media-Conflict" => media(3, Overlay::FileConflict),
         "Media-LocalSend-Incoming" => media(1, Overlay::LocalsendIncoming),
+        "Devices" => device(100, 1, Overlay::None),
+        "Devices-General" => device(100, 0, Overlay::None),
+        "Devices-Rules" => device(1, 0, Overlay::None),
+        "Devices-Bluetooth" => device(200, 0, Overlay::None),
+        "Devices-Pair" => device(200, 0, Overlay::PairDevice),
+        "Devices-Input" => device(301, 0, Overlay::None),
+        "Devices-Graphics" => device(303, 0, Overlay::None),
         "Flyout-WiFi" => flyout(StatusItem::Wifi),
         "Flyout-Volume" => flyout(StatusItem::Volume),
         "Flyout-Battery" => flyout(StatusItem::Battery),

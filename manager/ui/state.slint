@@ -52,7 +52,9 @@ export global Navigation {
     /// network location, by index.
     in-out property <int> media-section: 0;
     in-out property <int> media-tab: 0;
-    in-out property <int> devices-section: 0;
+    /// 1 for the assignment rules; 100 and up for a USB device, 200 and up
+    /// for a Bluetooth device and 300 and up for a built-in one, by index.
+    in-out property <int> devices-section: 100;
     in-out property <int> device-tab: 1;
     in-out property <int> network-section: 0;
     in-out property <int> system-section: 0;
