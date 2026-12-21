@@ -1,0 +1,174 @@
+import { Theme, Icon, PixelText } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Bevel, BevelButton } from "widgets.slint";
+
+export struct DialogButton {
+    label: string,
+    /// The one Enter presses. For anything that destroys data, Cancel.
+    default: bool,
+}
+
+/// Dims the page under a modal dialogue and centres it. The top bar stays
+/// clear: place the scrim under it.
+export component Scrim inherits Rectangle {
+    background: Theme.scrim;
+
+    // Keeps clicks from reaching the page under it.
+    TouchArea { }
+
+    @children
+}
+
+/// A modal window: a black title strip, a body, and a button strip.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <[DialogButton]> buttons;
+    in property <length> body-padding: 16px;
+    callback button-clicked(int);
+    callback close();
+
+    background: Theme.page;
+    height: self.preferred-height;
+
+    Bevel { }
+
+    VerticalLayout {
+        Rectangle {
+            height: Theme.dialog-title-height;
+            background: Theme.bar;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+
+                if root.icon.width > 0: Icon {
+                    source: root.icon;
+                    colorize: Theme.on-bar;
+                    y: (parent.height - self.height) / 2;
+                }
+                PixelText {
+                    text: root.title;
+                    color: Theme.on-bar;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Icon {
+                    source: Icons.x-lg;
+                    colorize: Theme.on-bar;
+                    y: (parent.height - self.height) / 2;
+
+                    TouchArea {
+                        clicked => {
+                            root.close();
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: root.body-padding;
+            spacing: 12px;
+            vertical-stretch: 1;
+
+            @children
+        }
+
+        if root.buttons.length > 0: Rectangle {
+            height: Theme.dialog-footer-height;
+            background: Theme.inactive-tab;
+
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.divider;
+            }
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                alignment: end;
+
+                for button[index] in root.buttons: BevelButton {
+                    width: 88px;
+                    y: (parent.height - self.height) / 2;
+                    label: button.label;
+                    default: button.default;
+                    clicked => {
+                        root.button-clicked(index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export enum AlertKind {
+    warning,
+    error,
+    information,
+    question,
+}
+
+/// The lead of an alert: a 32 px icon, a bold line and a plain one.
+export component AlertBody inherits HorizontalLayout {
+    in property <AlertKind> kind;
+    in property <string> title;
+    in property <string> text;
+
+    spacing: 12px;
+
+    VerticalLayout {
+        alignment: start;
+
+        Image {
+            width: 32px;
+            height: 32px;
+            source: root.kind == AlertKind.warning ? Icons.exclamation-triangle : root.kind == AlertKind.error ? Icons.x-circle : root.kind == AlertKind.question ? Icons.question-circle : Icons.info-circle;
+            colorize: root.kind == AlertKind.warning ? Theme.warning : root.kind == AlertKind.error ? Theme.danger : Theme.selection;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 4px;
+        horizontal-stretch: 1;
+        alignment: center;
+
+        Text {
+            text: root.title;
+            font-size: Theme.label-size;
+            font-family: Theme.bold-font;
+            wrap: word-wrap;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// The picture slot down the left of a wizard. Until there is art, a
+/// gradient with its size stands in.
+export component WizardArt inherits Rectangle {
+    background: @linear-gradient(180deg, Theme.selection 0%, Theme.accent 100%);
+
+    VerticalLayout {
+        padding: 12px;
+        alignment: end;
+
+        PixelText {
+            text: "Wizard art";
+            color: Theme.on-selection;
+            horizontal-alignment: left;
+        }
+        PixelText {
+            text: round(root.width / 1px) + "x" + round(root.height / 1px);
+            light: true;
+            color: Theme.on-selection;
+            horizontal-alignment: left;
+        }
+    }
+}

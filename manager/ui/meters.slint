@@ -1,0 +1,85 @@
+import { Theme } from "theme.slint";
+import { Sunken } from "widgets.slint";
+
+/// A sunken track with a usage fill: battery, a volume, a drive's space.
+export component UsageMeter inherits Sunken {
+    /// From 0 to 1.
+    in property <float> value;
+    in property <color> fill: Theme.usage;
+
+    height: 14px;
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: (root.width - 2px) * max(0, min(1, root.value));
+        height: root.height - 2px;
+        background: root.fill;
+    }
+}
+
+/// The classic copy bar: segments in a sunken track.
+export component SegmentedProgress inherits Sunken {
+    /// From 0 to 1.
+    in property <float> value;
+    in property <int> segments: 24;
+
+    height: 18px;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+
+        for index in root.segments: Rectangle {
+            horizontal-stretch: 1;
+            background: index < round(root.value * root.segments) ? Theme.selection : transparent;
+        }
+    }
+}
+
+export struct Series {
+    label: string,
+    color: color,
+    /// From 0 to 1, the share of the whole.
+    share: float,
+}
+
+/// One total split by series.
+export component StackedBar inherits Sunken {
+    in property <[Series]> series;
+
+    height: 22px;
+
+    HorizontalLayout {
+        padding: 1px;
+        alignment: start;
+
+        for part in root.series: Rectangle {
+            width: (root.width - 2px) * part.share;
+            background: part.color;
+        }
+    }
+}
+
+/// The swatches and labels under a stacked bar or a chart.
+export component Legend inherits HorizontalLayout {
+    in property <[Series]> series;
+
+    spacing: 16px;
+    alignment: start;
+
+    for part in root.series: HorizontalLayout {
+        spacing: 4px;
+
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            y: (parent.height - self.height) / 2;
+            background: part.color;
+        }
+        Text {
+            text: part.label;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -36,7 +36,9 @@ font.save(output)
 ' "$work/$output" "$family" "$fonts/$output"
 }
 
-# The mockup's body text, and its condensed bold for titles.
-# Each is its own family, so the UI picks one by name alone.
+# The mockup's body text, its bold, and the condensed bold for titles.
+# Each is its own family, so the UI picks one by name alone: Slint embeds
+# one face per family.
 instance "Nunito Sans" NunitoSans-Regular.ttf wght=400 wdth=100 opsz=12 YTLC=540
+instance "Nunito Sans Bold" NunitoSans-Bold.ttf wght=700 wdth=100 opsz=12 YTLC=540
 instance "Nunito Sans Title" NunitoSans-Title.ttf wght=782 wdth=85 opsz=12 YTLC=540

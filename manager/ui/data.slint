@@ -1,0 +1,55 @@
+import { ListRow } from "lists.slint";
+
+export struct Environment {
+    name: string,
+    status: string,
+    machine: string,
+    icon: image,
+    portable: bool,
+    running: bool,
+    memory: string,
+    disk: string,
+    cdrom: string,
+    network: string,
+    audio: string,
+    /// When it last stopped, and why.
+    stopped: string,
+    ran-for: string,
+}
+
+/// What the host tells the UI. Until the UI talks to backplaned, the program
+/// fills it with sample data.
+export global Data {
+    in-out property <[Environment]> environments;
+    in-out property <bool> has-primary;
+    in-out property <bool> has-portable;
+    in-out property <string> clock;
+    /// The primary environment that is running, if any.
+    in-out property <string> running-primary;
+
+    in-out property <[ListRow]> snapshots;
+    in-out property <[ListRow]> disks;
+    in-out property <[ListRow]> operating-systems;
+
+    in-out property <[ListRow]> disc-images;
+    in-out property <[ListRow]> usb-files;
+    in-out property <[ListRow]> transfers;
+    in-out property <[ListRow]> attach-targets;
+
+    in-out property <[ListRow]> usb-devices;
+    in-out property <[ListRow]> device-rules;
+    in-out property <[ListRow]> bluetooth-devices;
+    in-out property <[ListRow]> input-devices;
+    in-out property <[ListRow]> graphics-devices;
+
+    in-out property <[ListRow]> interfaces;
+    in-out property <[ListRow]> wifi-networks;
+    in-out property <[ListRow]> virtual-networks;
+    in-out property <[ListRow]> firewall-rules;
+    in-out property <[ListRow]> diagnostics;
+
+    in-out property <[ListRow]> processes;
+    in-out property <[ListRow]> events;
+    in-out property <[ListRow]> updates;
+    in-out property <[ListRow]> files;
+}

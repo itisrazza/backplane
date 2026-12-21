@@ -1,4 +1,75 @@
 import { Theme, Icon } from "theme.slint";
+import { Icons } from "icons.slint";
+
+export enum BevelKind {
+    /// Lit on the top and left, shaded on the bottom and right, in a grey ring.
+    raised,
+    /// Raised, in a black ring: the button Enter presses.
+    default-button,
+    /// The bevel inverted: fields, lists, panels, meters.
+    sunken,
+    /// Raised without the black edge or the ring: column headers, flyout heads.
+    header,
+}
+
+/// The edges of a Windows-style bevel, drawn over its parent's ground. Put it
+/// first among the parent's children so their grounds cover it, as an inset
+/// box shadow is covered in the design.
+export component Bevel inherits Rectangle {
+    in property <BevelKind> kind: raised;
+
+    property <color> lit: kind == BevelKind.sunken ? Theme.tab-edge : Theme.highlight;
+    property <color> shade: kind == BevelKind.sunken ? Theme.highlight : kind == BevelKind.header ? Theme.tab-edge : Theme.shadow;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: root.lit;
+    }
+
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: root.lit;
+    }
+
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: root.shade;
+    }
+
+    Rectangle {
+        x: root.width - 1px;
+        width: 1px;
+        background: root.shade;
+    }
+
+    if root.kind != BevelKind.header: Rectangle {
+        x: -1px;
+        y: -1px;
+        width: root.width + 2px;
+        height: root.height + 2px;
+        border-width: 1px;
+        border-color: root.kind == BevelKind.default-button ? Theme.shadow : Theme.button-ring;
+    }
+}
+
+/// A sunken box: the ground of fields, lists and panels.
+export component Sunken inherits Rectangle {
+    background: Theme.page;
+
+    Bevel {
+        kind: sunken;
+    }
+
+    // Clips the content but not the ring, which lies outside the box.
+    Rectangle {
+        clip: true;
+
+        @children
+    }
+}
 
 /// A raised button, after Windows' 3D buttons, with a grey ring around it.
 export component BevelButton inherits Rectangle {
@@ -6,66 +77,47 @@ export component BevelButton inherits Rectangle {
     in property <string> label;
     /// Shows a caret, for a button that opens a menu.
     in property <bool> menu;
+    /// The button Enter presses in a dialogue: a black ring.
+    in property <bool> default;
+    in property <bool> enabled: true;
     callback clicked;
 
-    height: 29px;
+    height: Theme.button-height;
     background: Theme.face;
 
-    // A Windows-style raised edge: lit on the top and left, in shadow on the
-    // bottom and right.
-    Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.highlight;
-    }
-    Rectangle {
-        x: 0;
-        width: 1px;
-        background: Theme.highlight;
-    }
-    Rectangle {
-        y: root.height - 1px;
-        height: 1px;
-        background: Theme.shadow;
-    }
-    Rectangle {
-        x: root.width - 1px;
-        width: 1px;
-        background: Theme.shadow;
-    }
-
-    Rectangle {
-        x: -1px;
-        y: -1px;
-        width: parent.width + 2px;
-        height: parent.height + 2px;
-        border-width: 1px;
-        border-color: Theme.button-ring;
+    Bevel {
+        kind: touch.pressed ? BevelKind.sunken : root.default ? BevelKind.default-button : BevelKind.raised;
     }
 
     HorizontalLayout {
-        padding-top: 4px;
-        padding-bottom: 4px;
-        padding-left: 9px;
-        padding-right: 9px;
+        padding-top: touch.pressed ? 5px : 4px;
+        padding-bottom: touch.pressed ? 3px : 4px;
+        padding-left: touch.pressed ? 10px : 9px;
+        padding-right: touch.pressed ? 8px : 9px;
         spacing: 8px;
 
-        Icon {
+        if root.icon.width > 0: Icon {
             source: root.icon;
             y: (parent.height - self.height) / 2;
+            colorize: root.enabled ? Theme.ink : Theme.tab-edge;
         }
         Text {
             text: root.label;
-            font-size: 14px;
+            font-size: Theme.label-size;
+            color: root.enabled ? Theme.ink : Theme.tab-edge;
             vertical-alignment: center;
             horizontal-stretch: 1;
+            overflow: elide;
         }
         if root.menu: Icon {
-            source: @image-url("../icons/bootstrap/caret-down-fill.svg");
+            source: Icons.caret-down-fill;
+            y: (parent.height - self.height) / 2;
+            colorize: root.enabled ? Theme.ink : Theme.tab-edge;
         }
     }
 
-    TouchArea {
+    touch := TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.clicked();
         }
@@ -104,7 +156,7 @@ component PropertyTab inherits Rectangle {
 
         Text {
             text: root.label;
-            font-size: 14px;
+            font-size: Theme.label-size;
             vertical-alignment: center;
         }
     }
@@ -140,6 +192,61 @@ export component PropertyTabs inherits Rectangle {
             z: self.active ? 1 : 0;
             clicked => {
                 root.current = index;
+            }
+        }
+    }
+}
+
+/// A row of buttons sized to their labels, over a list.
+export component Toolbar inherits HorizontalLayout {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 4px;
+    padding-right: 4px;
+    spacing: 4px;
+    alignment: start;
+}
+
+/// Defaults, Revert and Apply along the bottom of a settings page.
+export component SettingsFooter inherits Rectangle {
+    in property <bool> defaults;
+    callback restore-defaults();
+    callback revert();
+    callback apply();
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.divider;
+    }
+
+    HorizontalLayout {
+        padding-top: 8px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        alignment: end;
+
+        if root.defaults: BevelButton {
+            width: 96px;
+            label: "Defaults";
+            clicked => {
+                root.restore-defaults();
+            }
+        }
+        BevelButton {
+            width: 96px;
+            label: "Revert";
+            clicked => {
+                root.revert();
+            }
+        }
+        BevelButton {
+            width: 96px;
+            label: "Apply";
+            clicked => {
+                root.apply();
             }
         }
     }

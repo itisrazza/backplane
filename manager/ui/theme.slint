@@ -1,13 +1,22 @@
 import "../fonts/NunitoSans-Regular.ttf";
+import "../fonts/NunitoSans-Bold.ttf";
 import "../fonts/NunitoSans-Title.ttf";
 import "../fonts/PxPlus_ToshibaTxL1_8x16.ttf";
 import "../fonts/PxPlus_ToshibaTxL2_8x16.ttf";
 
+/// The design system's tokens. See the Backplane Management design system.
 export global Theme {
+    // Grounds and ink.
     out property <color> bar: #000000;
+    out property <color> on-bar: #ffffff;
     out property <color> page: #ffffff;
+    out property <color> ink: #000000;
+    out property <color> muted: #595959;
     out property <color> selection: #000080;
+    out property <color> on-selection: #ffffff;
     out property <color> divider: #d9d9d9;
+
+    // Bevels and tabs.
     out property <color> face: #e0e0e0;
     out property <color> button-ring: #b8b8b8;
     out property <color> highlight: #ffffff;
@@ -16,12 +25,45 @@ export global Theme {
     out property <color> inactive-tab: #eeeeee;
     out property <color> inactive-tab-edge: #e0e0e0;
 
+    // Meaning and series.
+    out property <color> icon-placeholder: #808080;
+    out property <color> sidebar-top: #ffffff;
+    out property <color> sidebar-bottom: #e0e0e0;
+    out property <color> usage: #00a000;
+    out property <color> accent: #008080;
+    out property <color> warning: #9a4a00;
+    out property <color> danger: #a00000;
+    out property <color> scrim: #00000073;
+
+    // Type.
     out property <string> body-font: "Nunito Sans";
+    out property <string> bold-font: "Nunito Sans Bold";
     out property <string> title-font: "Nunito Sans Title";
     // The Toshiba text-mode fonts, drawn one font pixel to a screen pixel.
     out property <string> pixel-font: "PxPlus ToshibaTxL1 8x16";
     out property <string> pixel-font-light: "PxPlus ToshibaTxL2 8x16";
     out property <length> pixel-font-size: 16px;
+    out property <length> small-size: 12px;
+    out property <length> body-size: 13px;
+    out property <length> label-size: 14px;
+    out property <length> heading-size: 20px;
+    out property <length> title-size: 24px;
+
+    // The software renderer draws only glyphs embedded at build time: ASCII
+    // and the characters of string literals in the UI. Text from the host
+    // can hold these too.
+    out property <string> extra-glyphs: "  ¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĒēĪīŌōŪū–—‘’‚“”„•…‹›€™→←↑↓−";
+
+    // Sizes.
+    out property <length> bar-height: 48px;
+    out property <length> sidebar-width: 240px;
+    out property <length> button-height: 29px;
+    out property <length> field-height: 24px;
+    out property <length> list-row-height: 24px;
+    out property <length> compact-row-height: 26px;
+    out property <length> form-label-width: 140px;
+    out property <length> dialog-title-height: 28px;
+    out property <length> dialog-footer-height: 48px;
 }
 
 /// Text in one of the pixel fonts.
@@ -32,9 +74,22 @@ export component PixelText inherits Text {
     vertical-alignment: center;
 }
 
+/// A heading in a page's content, such as a hardware category's name.
+export component Heading inherits Text {
+    font-family: Theme.title-font;
+    font-size: Theme.heading-size;
+    overflow: elide;
+}
+
+/// A bold line over a group of rows.
+export component GroupTitle inherits Text {
+    font-family: Theme.bold-font;
+    overflow: elide;
+}
+
 /// A 16 px Bootstrap icon in a single colour.
 export component Icon inherits Image {
     width: 16px;
     height: 16px;
-    colorize: #000000;
+    colorize: Theme.ink;
 }

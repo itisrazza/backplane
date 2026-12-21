@@ -1,114 +1,745 @@
-import { Theme, Icon } from "theme.slint";
-import { Sidebar, SidebarItem, SidebarAction } from "sidebar.slint";
-import { BevelButton, PropertyTabs } from "widgets.slint";
+import { Theme, Icon, Heading, GroupTitle, PixelText } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Sidebar, SidebarItem, SidebarAction, SidebarEmpty } from "sidebar.slint";
+import { BevelButton, PropertyTabs, SettingsFooter, Sunken, Toolbar } from "widgets.slint";
+import { Field, TextArea, Dropdown, CheckBox, RadioButton, Slider, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { ListView, ListColumn, SidebarHeading, CompactRow, CategoryList } from "lists.slint";
+import { Data, Environment } from "data.slint";
+import { Navigation, Overlay } from "state.slint";
 
-export struct Environment {
-    name: string,
-    status: string,
-    machine: string,
-    icon: image,
+component EnvironmentsSidebar inherits Sidebar {
+    for group in [false, true]: VerticalLayout {
+        SidebarHeading {
+            text: group ? "Portable" : "Primary";
+        }
+
+        for environment[index] in Data.environments: VerticalLayout {
+            if environment.portable == group: SidebarItem {
+                icon: environment.icon;
+                title: environment.name;
+                detail: environment.status;
+                selected: index == Navigation.environment;
+                clicked => {
+                    Navigation.environment = index;
+                }
+            }
+        }
+
+        if !(group ? Data.has-portable : Data.has-primary): SidebarEmpty {
+            text: "None yet";
+        }
+    }
+
+    SidebarAction {
+        icon: Icons.plus-lg;
+        label: "New environment";
+        clicked => {
+            Navigation.wizard-step = 0;
+            Navigation.overlay = Overlay.new-environment;
+        }
+    }
+}
+
+component NoEnvironments inherits VerticalLayout {
+    alignment: center;
+    spacing: 8px;
+
+    HorizontalLayout {
+        alignment: center;
+
+        Image {
+            source: Icons.box-fill;
+            width: 64px;
+            height: 64px;
+            colorize: Theme.icon-placeholder;
+        }
+    }
+
+    Text {
+        text: "No environments yet";
+        font-family: Theme.title-font;
+        font-size: Theme.title-size;
+        horizontal-alignment: center;
+    }
+
+    HorizontalLayout {
+        alignment: center;
+
+        Text {
+            width: 360px;
+            text: "An environment is one operating system with its own disks and hardware. Make a new one, or import one exported from Backplane or another QEMU host.";
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-top: 4px;
+
+        BevelButton {
+            width: 172px;
+            icon: Icons.plus-lg;
+            label: "New environment";
+            clicked => {
+                Navigation.wizard-step = 0;
+                Navigation.overlay = Overlay.new-environment;
+            }
+        }
+        BevelButton {
+            width: 172px;
+            icon: Icons.box-arrow-in-down-left;
+            label: "Import";
+        }
+    }
+}
+
+component DetailsHeader inherits HorizontalLayout {
+    in property <Environment> environment;
+    callback switch-to();
+
+    padding: 8px;
+    spacing: 8px;
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: start;
+        horizontal-stretch: 1;
+
+        Text {
+            text: root.environment.name;
+            font-family: Theme.title-font;
+            font-size: Theme.title-size;
+            overflow: elide;
+        }
+        Text {
+            text: root.environment.machine;
+            font-size: Theme.label-size;
+            overflow: elide;
+        }
+    }
+
+    VerticalLayout {
+        width: 170px;
+        spacing: 4px;
+        alignment: center;
+
+        BevelButton {
+            icon: root.environment.running ? Icons.display : Icons.play-fill;
+            label: root.environment.running ? "Switch to desktop" : "Start";
+            clicked => {
+                root.switch-to();
+            }
+        }
+        BevelButton {
+            icon: Icons.power;
+            label: "Power";
+            menu: true;
+            clicked => {
+                Navigation.overlay = Navigation.overlay == Overlay.power-menu ? Overlay.none : Overlay.power-menu;
+            }
+        }
+    }
+}
+
+component ConfigRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> value;
+
+    height: 28px;
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Rectangle {
+            width: 20px;
+
+            Icon {
+                x: 0;
+                source: root.icon;
+            }
+        }
+        Text {
+            width: 80px;
+            text: root.label;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.divider;
+    }
+}
+
+component ScreenPreview inherits Rectangle {
+    in property <bool> running;
+
+    width: 228px;
+    height: 171px;
+    background: root.running ? #000000 : Theme.icon-placeholder;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+
+        if !root.running: HorizontalLayout {
+            alignment: center;
+
+            Image {
+                source: Icons.display;
+                width: 32px;
+                height: 32px;
+                colorize: Theme.on-selection;
+            }
+        }
+        Text {
+            text: root.running ? "Live display preview" : "Last screen, when it stopped";
+            color: Theme.on-selection;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component PortableDisplay inherits Sunken {
+    VerticalLayout {
+        Rectangle {
+            vertical-stretch: 1;
+            background: #000000;
+
+            PixelText {
+                x: 8px;
+                y: 8px;
+                text: "[portable environment's display]";
+                color: Theme.on-selection;
+                vertical-alignment: top;
+            }
+        }
+
+        Rectangle {
+            height: 26px;
+            background: Theme.face;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+
+                Icon {
+                    source: Icons.keyboard;
+                    y: (parent.height - self.height) / 2;
+                }
+                Icon {
+                    source: Icons.mouse;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: "Switch to desktop to use it full screen";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
+
+component OverviewTab inherits VerticalLayout {
+    in property <Environment> environment;
+
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 12px;
+
+    if root.environment.portable: PortableDisplay {
+        vertical-stretch: 1;
+    }
+
+    if !root.environment.portable: HorizontalLayout {
+        spacing: 16px;
+
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 1;
+
+            GroupTitle {
+                text: "Configuration";
+                font-size: Theme.label-size;
+            }
+            Rectangle {
+                height: 4px;
+            }
+
+            ConfigRow {
+                icon: Icons.memory;
+                label: "Memory";
+                value: root.environment.memory;
+            }
+            ConfigRow {
+                icon: Icons.hdd;
+                label: "Disk";
+                value: root.environment.disk;
+            }
+            ConfigRow {
+                icon: Icons.disc;
+                label: "CD-ROM";
+                value: root.environment.cdrom;
+            }
+            ConfigRow {
+                icon: Icons.ethernet;
+                label: "Network";
+                value: root.environment.network;
+            }
+            ConfigRow {
+                icon: Icons.volume-up-fill;
+                label: "Audio";
+                value: root.environment.audio;
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            ScreenPreview {
+                running: root.environment.running;
+            }
+        }
+    }
+
+    if !root.environment.portable && !root.environment.running: GroupBox {
+        title: "Last run";
+
+        ValueRow {
+            label: "Stopped";
+            label-width: 80px;
+            value: root.environment.stopped;
+        }
+        ValueRow {
+            label: "Ran for";
+            label-width: 80px;
+            value: root.environment.ran-for;
+        }
+    }
+
+    InfoStrip {
+        text: root.environment.portable ? "Portable: no pass-through except devices redirected by hand. Reaches the network through the management VM." : root.environment.running || Data.running-primary == "" ? "Primary: gets USB, serial and Bluetooth pass-through and guest integration. One runs at a time." : "Starting \{root.environment.name} shuts \{Data.running-primary} down first: one primary environment runs at a time.";
+    }
+
+    if !root.environment.portable: Rectangle {
+        vertical-stretch: 1;
+    }
+}
+
+component MemoryPane inherits VerticalLayout {
+    in property <string> environment-name;
+
+    spacing: 12px;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: 8px;
+
+        Text {
+            width: Theme.form-label-width;
+            text: "Guest memory";
+            vertical-alignment: center;
+        }
+        Field {
+            width: 80px;
+            text: "512";
+        }
+        Text {
+            text: "MiB";
+            vertical-alignment: center;
+        }
+    }
+
+    Slider {
+        value: 0.5;
+        marks: ["128", "256", "512", "1024", "2048"];
+    }
+
+    InfoStrip {
+        text: "Takes effect the next time \{root.environment-name} starts.";
+    }
+}
+
+component DisksPane inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+
+    ListView {
+        height: 88px;
+        columns: [
+            { title: "Disk", width: 0 },
+            { title: "Bus", width: 72px },
+            { title: "Size", width: 64px, numeric: true },
+        ];
+        rows: Data.disks;
+        selected: 0;
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Add";
+        }
+        BevelButton {
+            icon: Icons.trash;
+            label: "Remove";
+        }
+        BevelButton {
+            icon: Icons.sliders;
+            label: "Resize…";
+        }
+    }
+
+    FormRow {
+        Dropdown {
+            width: 120px;
+            options: ["IDE", "SATA", "SCSI", "virtio"];
+            current: 0;
+        }
+
+        label: "Interface";
+    }
+
+    ValueRow {
+        label: "Location";
+        value: "~/vm/windows-xp/disk.qcow2";
+    }
+
+    InfoStrip {
+        text: "Only IDE is modelled in vm.toml today.";
+    }
+}
+
+component RadioGroup inherits GroupBox {
+    in property <[string]> options;
+    in-out property <int> current;
+
+    for option[index] in root.options: RadioButton {
+        label: option;
+        checked: index == root.current;
+        clicked => {
+            root.current = index;
+        }
+    }
+}
+
+component DisplayPane inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+
+    RadioGroup {
+        title: "Adapter";
+        options: ["Standard VGA (std)", "Cirrus Logic GD5446 (cirrus)", "Bochs display (bochs)", "virtio-gpu (virtio_gpu)"];
+        current: 1;
+    }
+
+    RadioGroup {
+        title: "Machine";
+        options: ["PC, i440FX (pc)", "Q35 (q35)"];
+        current: 0;
+    }
+
+    InfoStrip {
+        text: "virtio-gpu needs Q35 and a guest driver.";
+    }
+}
+
+component NetworkPane inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+
+    RadioGroup {
+        title: "Adapter";
+        options: ["Realtek RTL8139 (rtl8139)", "NE2000, ISA (ne2k_isa)", "Intel PRO/1000 (e1000)"];
+        current: 0;
+    }
+
+    FormRow {
+        label: "Connected to";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["BPnet0 (NAT)", "BPnet1 (private)", "BPnet2 (host-only)", "Not connected"];
+            current: 0;
+        }
+    }
+
+    FormRow {
+        label: "MAC address";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "52:54:00:12:34:56";
+        }
+    }
+
+    CheckBox {
+        label: "Cable connected";
+        checked: true;
+    }
+}
+
+component HardwareTab inherits VerticalLayout {
+    in property <Environment> environment;
+
+    property <[{icon: image, label: string}]> categories: [
+        { icon: Icons.cpu, label: "Processor" },
+        { icon: Icons.memory, label: "Memory" },
+        { icon: Icons.display, label: "Display" },
+        { icon: Icons.hdd, label: "Hard disks" },
+        { icon: Icons.disc, label: "Optical drives" },
+        { icon: Icons.ethernet, label: "Network" },
+        { icon: Icons.volume-up-fill, label: "Audio" },
+        { icon: Icons.clock, label: "Clock" },
+        { icon: Icons.plus-lg, label: "Add hardware…" },
+    ];
+
+    HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        vertical-stretch: 1;
+
+        CategoryList {
+            width: 160px;
+
+            for category[index] in root.categories: CompactRow {
+                icon: category.icon;
+                label: category.label;
+                selected: index == Navigation.hardware-category;
+                clicked => {
+                    Navigation.hardware-category = index;
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding-top: 4px;
+            padding-left: 12px;
+            spacing: 12px;
+            horizontal-stretch: 1;
+
+            Heading {
+                text: root.categories[Navigation.hardware-category].label;
+            }
+
+            if Navigation.hardware-category == 1: MemoryPane {
+                environment-name: root.environment.name;
+            }
+            if Navigation.hardware-category == 2: DisplayPane { }
+            if Navigation.hardware-category == 3: DisksPane { }
+            if Navigation.hardware-category == 5: NetworkPane { }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+        }
+    }
+
+    SettingsFooter { }
+}
+
+component BootTab inherits VerticalLayout {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 12px;
+    alignment: start;
+
+    GroupBox {
+        title: "Start up";
+
+        CheckBox {
+            label: "Default primary environment";
+            checked: true;
+        }
+        CheckBox {
+            label: "Autostart (portable environments only)";
+        }
+    }
+
+    GroupBox {
+        title: "Direct kernel boot";
+
+        CheckBox {
+            label: "Boot a Linux kernel directly, without firmware";
+        }
+        FormRow {
+            label: "Kernel image";
+
+            Field {
+                horizontal-stretch: 1;
+                placeholder: "[path in the environment's folder]";
+            }
+        }
+        FormRow {
+            label: "Initial ramdisk";
+
+            Field {
+                horizontal-stretch: 1;
+                placeholder: "[optional]";
+            }
+        }
+        FormRow {
+            label: "Command line";
+
+            Field {
+                horizontal-stretch: 1;
+                placeholder: "[optional]";
+            }
+        }
+    }
+
+    GroupBox {
+        title: "Advanced";
+
+        FormRow {
+            label: "Extra QEMU arguments";
+
+            Field {
+                horizontal-stretch: 1;
+                placeholder: "[passed as they are, after Backplane's own]";
+            }
+        }
+    }
+}
+
+component SnapshotsTab inherits HorizontalLayout {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 12px;
+
+    ListView {
+        horizontal-stretch: 1;
+        show-header: false;
+        columns: [{ title: "Name", width: 0 }, { title: "Taken", width: 64px, numeric: true }];
+        rows: Data.snapshots;
+        selected: 3;
+    }
+
+    VerticalLayout {
+        width: 200px;
+        spacing: 8px;
+
+        GroupTitle {
+            text: "Current state";
+            font-size: Theme.label-size;
+        }
+        ValueRow {
+            label: "Parent";
+            label-width: 50px;
+            value: "Visual Studio 2008";
+        }
+        ValueRow {
+            label: "Size";
+            label-width: 50px;
+            value: "[size]";
+        }
+        ValueRow {
+            label: "Notes";
+            label-width: 50px;
+        }
+        TextArea {
+            height: 60px;
+            placeholder: "[notes]";
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        VerticalLayout {
+            spacing: 4px;
+
+            BevelButton {
+                icon: Icons.box-arrow-in-down-left;
+                label: "Restore";
+            }
+            BevelButton {
+                icon: Icons.plus-lg;
+                label: "Take snapshot";
+                clicked => {
+                    Navigation.overlay = Overlay.take-snapshot;
+                }
+            }
+        }
+    }
 }
 
 component Details inherits VerticalLayout {
     in property <Environment> environment;
     callback switch-to();
-    callback power();
 
-    HorizontalLayout {
-        padding: 8px;
-        spacing: 8px;
-
-        VerticalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
-            alignment: start;
-            horizontal-stretch: 1;
-
-            Text {
-                text: root.environment.name;
-                font-family: Theme.title-font;
-                font-size: 24px;
-                overflow: elide;
-            }
-            Text {
-                text: root.environment.machine;
-                font-size: 14px;
-                overflow: elide;
-            }
-        }
-
-        VerticalLayout {
-            width: 170px;
-            spacing: 4px;
-            alignment: center;
-
-            BevelButton {
-                icon: @image-url("../icons/bootstrap/display.svg");
-                label: "Switch to desktop";
-                clicked => {
-                    root.switch-to();
-                }
-            }
-            BevelButton {
-                icon: @image-url("../icons/bootstrap/power.svg");
-                label: "Power";
-                menu: true;
-                clicked => {
-                    root.power();
-                }
-            }
+    DetailsHeader {
+        environment: root.environment;
+        switch-to => {
+            root.switch-to();
         }
     }
 
     PropertyTabs {
         tabs: ["Overview", "Hardware", "Boot", "Snapshots"];
+        current <=> Navigation.environment-tab;
     }
 
-    Rectangle {
+    if Navigation.environment-tab == 0: OverviewTab {
+        vertical-stretch: 1;
+        environment: root.environment;
+    }
+    if Navigation.environment-tab == 1: HardwareTab {
+        vertical-stretch: 1;
+        environment: root.environment;
+    }
+    if Navigation.environment-tab == 2: BootTab {
+        vertical-stretch: 1;
+    }
+    if Navigation.environment-tab == 3: SnapshotsTab {
         vertical-stretch: 1;
     }
 }
 
 /// The VMs, which the UI calls environments, and the selected one's details.
 export component EnvironmentsPage inherits HorizontalLayout {
-    in property <[Environment]> environments;
-    in-out property <int> selected;
     callback switch-to(int);
-    callback power(int);
-    callback create();
 
-    Sidebar {
-        for environment[index] in root.environments: SidebarItem {
-            icon: environment.icon;
-            title: environment.name;
-            detail: environment.status;
-            selected: index == root.selected;
-            clicked => {
-                root.selected = index;
-            }
-        }
-        SidebarAction {
-            icon: @image-url("../icons/bootstrap/plus-lg.svg");
-            label: "New environment";
-            clicked => {
-                root.create();
-            }
-        }
-    }
+    EnvironmentsSidebar { }
 
     Rectangle {
         width: 1px;
         background: Theme.divider;
     }
 
-    if root.selected >= 0 && root.selected < root.environments.length: Details {
+    if Data.environments.length == 0: NoEnvironments {
         horizontal-stretch: 1;
-        environment: root.environments[root.selected];
+    }
+
+    if Navigation.environment >= 0 && Navigation.environment < Data.environments.length: Details {
+        horizontal-stretch: 1;
+        environment: Data.environments[Navigation.environment];
         switch-to => {
-            root.switch-to(root.selected);
-        }
-        power => {
-            root.power(root.selected);
+            root.switch-to(Navigation.environment);
         }
     }
 }

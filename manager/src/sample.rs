@@ -1,0 +1,117 @@
+//! Sample data in the shape backplaned will give, until the UI talks to it.
+
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+
+use crate::{Data, Environment, Icons, ListRow, Manager};
+
+/// Fills `manager` with the mockup's data.
+pub fn show_sample(manager: &Manager) {
+    let data = manager.global::<Data>();
+    let icons = manager.global::<Icons>();
+
+    let environments = environments();
+    data.set_has_primary(environments.iter().any(|environment| !environment.portable));
+    data.set_has_portable(environments.iter().any(|environment| environment.portable));
+    data.set_running_primary(
+        environments
+            .iter()
+            .find(|environment| environment.running && !environment.portable)
+            .map(|environment| environment.name.clone())
+            .unwrap_or_default(),
+    );
+    data.set_environments(model(environments));
+    data.set_clock("21:38".into());
+
+    data.set_snapshots(rows(&[
+        (icons.get_disc(), 0, &["Clean install", "[date]"]),
+        (icons.get_box_fill(), 1, &["Drivers", "[date]"]),
+        (icons.get_box_fill(), 2, &["Visual Studio 2008", "[date]"]),
+        (icons.get_box_fill(), 2, &["Current state", "now"]),
+    ]));
+    data.set_operating_systems(plain(&[
+        &["Windows XP", "pc · cirrus · RTL8139 · SB16"],
+        &["Windows 2000", "pc · cirrus · NE2000 · SB16"],
+        &["Windows 98 SE", "pc · cirrus · NE2000 · SB16"],
+        &["Windows 7", "q35 · std · e1000 · AC97"],
+        &["Linux (2.6 era)", "pc · std · e1000 · AC97"],
+        &["Other", "Set everything by hand"],
+    ]));
+    data.set_disks(plain(&[
+        &["disk.qcow2", "IDE 0:0", "20 GiB"],
+        &["data.qcow2", "IDE 0:1", "8 GiB"],
+    ]));
+}
+
+/// Removes every environment, as on a new machine.
+pub fn clear_environments(manager: &Manager) {
+    let data = manager.global::<Data>();
+    data.set_environments(model(Vec::new()));
+    data.set_has_primary(false);
+    data.set_has_portable(false);
+}
+
+fn environments() -> Vec<Environment> {
+    let legacy_pc = "Backplane Legacy PC (pc-i1440fx-10.0)";
+    let environment = |name: &str, status: &str, portable: bool, running: bool| Environment {
+        name: name.into(),
+        status: status.into(),
+        machine: if portable { "[machine]" } else { legacy_pc }.into(),
+        icon: Image::default(),
+        portable,
+        running,
+        memory: "512 MiB".into(),
+        disk: "disk.qcow2 · IDE".into(),
+        cdrom: "Visual Studio 2008.iso".into(),
+        network: "RTL8139".into(),
+        audio: "Sound Blaster 16".into(),
+        stopped: "[date], shut down by the guest".into(),
+        ran_for: "[duration]".into(),
+    };
+    vec![
+        environment("Windows XP", "Running, Default", false, true),
+        Environment {
+            memory: "256 MiB".into(),
+            disk: "win2k.qcow2 · IDE".into(),
+            cdrom: "Empty".into(),
+            network: "NE2000 (ISA)".into(),
+            ..environment("Windows 2000", "Stopped", false, false)
+        },
+        environment("Windows 7", "Stopped", false, false),
+        environment("Ubuntu 10.04", "Stopped", true, false),
+        environment("Proxy VM", "Running", true, true),
+    ]
+}
+
+fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(items))
+}
+
+fn cells(cells: &[&str]) -> ModelRc<SharedString> {
+    model(cells.iter().map(|&cell| cell.into()).collect())
+}
+
+/// Rows with an icon and a depth in the tree.
+fn rows(rows: &[(Image, i32, &[&str])]) -> ModelRc<ListRow> {
+    model(
+        rows.iter()
+            .map(|(icon, depth, row)| ListRow {
+                icon: icon.clone(),
+                cells: cells(row),
+                depth: *depth,
+            })
+            .collect(),
+    )
+}
+
+/// Rows with neither icons nor depth.
+fn plain(rows: &[&[&str]]) -> ModelRc<ListRow> {
+    model(
+        rows.iter()
+            .map(|row| ListRow {
+                icon: Image::default(),
+                cells: cells(row),
+                depth: 0,
+            })
+            .collect(),
+    )
+}

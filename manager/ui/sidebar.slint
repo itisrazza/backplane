@@ -1,9 +1,10 @@
 import { Theme, PixelText, Icon } from "theme.slint";
+import { Icons } from "icons.slint";
 
 /// The list down the left of a page.
 export component Sidebar inherits Rectangle {
-    width: 240px;
-    background: @linear-gradient(180deg, #ffffff 12.5%, #e0e0e0 100%);
+    width: Theme.sidebar-width;
+    background: @linear-gradient(180deg, Theme.sidebar-top 12.5%, Theme.sidebar-bottom 100%);
     clip: true;
 
     VerticalLayout {
@@ -38,11 +39,12 @@ export component SidebarItem inherits Rectangle {
             }
             // Until VMs carry an icon of their own.
             if root.icon.width == 0: Rectangle {
-                background: root.selected ? #ffffff : #808080;
+                background: root.selected ? Theme.on-selection : Theme.icon-placeholder;
                 border-radius: 4px;
+
                 Icon {
-                    source: @image-url("../icons/bootstrap/display.svg");
-                    colorize: root.selected ? Theme.selection : #ffffff;
+                    source: Icons.display;
+                    colorize: root.selected ? Theme.selection : Theme.on-selection;
                 }
             }
         }
@@ -52,13 +54,12 @@ export component SidebarItem inherits Rectangle {
 
             PixelText {
                 text: root.title;
-                color: root.selected ? #ffffff : #000000;
+                color: root.selected ? Theme.on-selection : Theme.ink;
                 overflow: elide;
             }
             Text {
                 text: root.detail;
-                font-size: 13px;
-                color: root.selected ? #ffffff : #000000;
+                color: root.selected ? Theme.on-selection : Theme.ink;
                 overflow: elide;
             }
         }
@@ -85,13 +86,13 @@ export component SidebarAction inherits Rectangle {
 
         Rectangle {
             width: 32px;
+
             Icon {
                 source: root.icon;
             }
         }
         Text {
             text: root.label;
-            font-size: 13px;
             vertical-alignment: top;
             overflow: elide;
         }
@@ -101,5 +102,20 @@ export component SidebarAction inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+}
+
+/// Muted text standing in for an empty group.
+export component SidebarEmpty inherits VerticalLayout {
+    in property <string> text;
+
+    padding-top: 2px;
+    padding-bottom: 8px;
+    padding-left: 8px;
+    padding-right: 8px;
+
+    Text {
+        text: root.text;
+        color: Theme.muted;
     }
 }

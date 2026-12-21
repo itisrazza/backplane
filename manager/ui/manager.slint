@@ -1,49 +1,96 @@
 import { Theme } from "theme.slint";
-import { TopBar, Page } from "top-bar.slint";
-import { EnvironmentsPage, Environment } from "environments.slint";
+import { Icons } from "icons.slint";
+import { TopBar } from "top-bar.slint";
+import { EnvironmentsPage } from "environments.slint";
+import { Data, Environment } from "data.slint";
+import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
+import { ListRow } from "lists.slint";
+import { Scrim } from "dialog.slint";
+import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Environment }
+export { Data, Environment, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
 export component Manager inherits Window {
-    in property <[Environment]> environments;
-    in-out property <int> selected-environment;
-    in property <string> clock;
-    in-out property <int> current-page;
     callback switch-to(int);
 
     min-width: 800px;
     min-height: 600px;
     background: Theme.page;
     default-font-family: Theme.body-font;
-    default-font-size: 13px;
+    default-font-size: Theme.body-size;
 
     VerticalLayout {
         TopBar {
             pages: [
-                { icon: @image-url("../icons/bootstrap/box-fill.svg"), label: "Environments" },
-                { icon: @image-url("../icons/bootstrap/hdd-fill.svg"), label: "Media" },
-                { icon: @image-url("../icons/bootstrap/pci-card.svg"), label: "Devices" },
-                { icon: @image-url("../icons/bootstrap/gear-wide-connected.svg"), label: "System" },
+                { icon: Icons.box-fill, label: "Environments" },
+                { icon: Icons.hdd, label: "Media" },
+                { icon: Icons.pci-card, label: "Devices" },
+                { icon: Icons.diagram-3, label: "Network" },
+                { icon: Icons.gear-wide-connected, label: "System" },
             ];
-            current-page: root.current-page;
-            clock: root.clock;
+            current-page: Navigation.page == PageId.environments ? 0 : Navigation.page == PageId.media ? 1 : Navigation.page == PageId.devices ? 2 : Navigation.page == PageId.network ? 3 : 4;
+            clock: Data.clock;
+            open-item: Navigation.flyout;
             select-page(index) => {
-                root.current-page = index;
+                Navigation.close-overlay();
+                Navigation.page = index == 0 ? PageId.environments : index == 1 ? PageId.media : index == 2 ? PageId.devices : index == 3 ? PageId.network : PageId.system;
+            }
+            status-clicked(item) => {
+                Navigation.overlay = Overlay.none;
+                Navigation.flyout = Navigation.flyout == item ? StatusItem.none : item;
             }
         }
 
-        if root.current-page == 0: EnvironmentsPage {
+        if Navigation.page == PageId.environments: EnvironmentsPage {
             vertical-stretch: 1;
-            environments: root.environments;
-            selected <=> root.selected-environment;
             switch-to(index) => {
                 root.switch-to(index);
             }
         }
-        if root.current-page != 0: Rectangle {
+        if Navigation.page != PageId.environments: Rectangle {
             vertical-stretch: 1;
         }
+    }
+
+    // Makes the compiler embed the glyphs that only text from the host uses.
+    Text {
+        visible: false;
+        text: Theme.extra-glyphs;
+    }
+
+    property <string> environment-name: Navigation.environment >= 0 && Navigation.environment < Data.environments.length ? Data.environments[Navigation.environment].name : "";
+    property <bool> modal: Navigation.overlay != Overlay.none && Navigation.overlay != Overlay.power-menu;
+
+    // A click outside a menu or a flyout closes it.
+    if Navigation.overlay == Overlay.power-menu || Navigation.flyout != StatusItem.none: TouchArea {
+        clicked => {
+            Navigation.close-overlay();
+        }
+    }
+
+    if Navigation.overlay == Overlay.power-menu: PowerMenu {
+        x: root.width - self.width - 8px;
+        y: 119px;
+    }
+
+    if root.modal: Scrim {
+        y: Theme.bar-height;
+        height: root.height - Theme.bar-height;
+
+        if Navigation.overlay == Overlay.take-snapshot: TakeSnapshotDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            environment-name: root.environment-name;
+        }
+        if Navigation.overlay == Overlay.delete-environment: DeleteEnvironmentDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            environment-name: root.environment-name;
+        }
+        if Navigation.overlay == Overlay.new-environment: NewEnvironmentWizard {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2; }
     }
 }

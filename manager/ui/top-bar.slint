@@ -1,8 +1,19 @@
 import { Theme, PixelText, Icon } from "theme.slint";
+import { Icons } from "icons.slint";
 
 export struct Page {
     icon: image,
     label: string,
+}
+
+/// The status icons on the bar, each of which opens a flyout or a menu.
+export enum StatusItem {
+    none,
+    wifi,
+    volume,
+    battery,
+    clock,
+    power,
 }
 
 component Brand inherits HorizontalLayout {
@@ -22,21 +33,22 @@ component Brand inherits HorizontalLayout {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
+
             PixelText {
                 text: "Backplane";
-                color: #ffffff;
+                color: Theme.on-bar;
             }
             PixelText {
                 text: "1.00";
                 light: true;
-                color: #ffffff;
+                color: Theme.on-bar;
             }
         }
 
         PixelText {
             text: "Management";
             light: true;
-            color: #ffffff;
+            color: Theme.on-bar;
         }
     }
 }
@@ -52,17 +64,20 @@ component PageTab inherits Rectangle {
     border-top-right-radius: 4px;
 
     HorizontalLayout {
-        padding: 8px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        padding-left: 4px;
+        padding-right: 4px;
         spacing: 8px;
 
         Icon {
             source: root.page.icon;
-            colorize: root.active ? #000000 : #ffffff;
+            colorize: root.active ? Theme.ink : Theme.on-bar;
         }
         PixelText {
             text: root.page.label;
             light: !root.active;
-            color: root.active ? #000000 : #ffffff;
+            color: root.active ? Theme.ink : Theme.on-bar;
         }
     }
 
@@ -73,14 +88,35 @@ component PageTab inherits Rectangle {
     }
 }
 
-component StatusIcon inherits Rectangle {
-    in property <image> icon;
-    width: 32px;
+/// A cell in the status area. While its flyout is open, a bar marks it.
+component StatusCell inherits Rectangle {
+    in property <bool> open;
+    callback clicked;
+
+    width: 24px;
     height: 32px;
+
+    @children
+
+    if root.open: Rectangle {
+        y: root.height - 4px;
+        height: 4px;
+        background: Theme.on-bar;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component StatusIcon inherits StatusCell {
+    in property <image> icon;
 
     Icon {
         source: root.icon;
-        colorize: #ffffff;
+        colorize: Theme.on-bar;
     }
 }
 
@@ -89,9 +125,13 @@ export component TopBar inherits Rectangle {
     in property <[Page]> pages;
     in property <int> current-page;
     in property <string> clock;
+    /// Wi-Fi shows only when the host has a Wi-Fi interface.
+    in property <bool> has-wifi: true;
+    in property <StatusItem> open-item;
     callback select-page(int);
+    callback status-clicked(StatusItem);
 
-    height: 48px;
+    height: Theme.bar-height;
     background: Theme.bar;
 
     HorizontalLayout {
@@ -105,6 +145,7 @@ export component TopBar inherits Rectangle {
 
             HorizontalLayout {
                 alignment: start;
+
                 for page[index] in root.pages: PageTab {
                     page: page;
                     active: index == root.current-page;
@@ -119,25 +160,47 @@ export component TopBar inherits Rectangle {
             alignment: end;
 
             HorizontalLayout {
-                StatusIcon {
-                    icon: @image-url("../icons/bootstrap/wifi.svg");
-                }
-                StatusIcon {
-                    icon: @image-url("../icons/bootstrap/volume-up-fill.svg");
-                }
-                StatusIcon {
-                    icon: @image-url("../icons/bootstrap/battery-charging.svg");
-                }
-                Rectangle {
-                    width: 48px;
-                    PixelText {
-                        text: root.clock;
-                        light: true;
-                        color: #ffffff;
+                if root.has-wifi: StatusIcon {
+                    icon: Icons.wifi;
+                    open: root.open-item == StatusItem.wifi;
+                    clicked => {
+                        root.status-clicked(StatusItem.wifi);
                     }
                 }
                 StatusIcon {
-                    icon: @image-url("../icons/bootstrap/power.svg");
+                    icon: Icons.volume-up-fill;
+                    open: root.open-item == StatusItem.volume;
+                    clicked => {
+                        root.status-clicked(StatusItem.volume);
+                    }
+                }
+                StatusIcon {
+                    icon: Icons.battery-charging;
+                    open: root.open-item == StatusItem.battery;
+                    clicked => {
+                        root.status-clicked(StatusItem.battery);
+                    }
+                }
+                StatusCell {
+                    width: 48px;
+                    open: root.open-item == StatusItem.clock;
+                    clicked => {
+                        root.status-clicked(StatusItem.clock);
+                    }
+
+                    PixelText {
+                        x: 0;
+                        text: root.clock;
+                        light: true;
+                        color: Theme.on-bar;
+                    }
+                }
+                StatusIcon {
+                    icon: Icons.power;
+                    open: root.open-item == StatusItem.power;
+                    clicked => {
+                        root.status-clicked(StatusItem.power);
+                    }
                 }
             }
         }

@@ -1,0 +1,217 @@
+import { Theme, Icon } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Bevel, Sunken } from "widgets.slint";
+
+export struct ListColumn {
+    title: string,
+    /// Zero stretches the column over the width the others leave.
+    width: length,
+    /// Numbers align right.
+    numeric: bool,
+}
+
+export struct ListRow {
+    icon: image,
+    cells: [string],
+    /// Steps of indent in the first column, for a tree.
+    depth: int,
+}
+
+component ListCell inherits Rectangle {
+    in property <ListColumn> column;
+    in property <string> text;
+    in property <image> icon;
+    in property <int> depth;
+    in property <color> ink;
+
+    horizontal-stretch: column.width == 0 ? 1 : 0;
+    min-width: column.width;
+    preferred-width: column.width;
+    max-width: column.width == 0 ? 10000px : column.width;
+
+    HorizontalLayout {
+        padding-left: 8px + root.depth * 20px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            colorize: root.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: root.ink;
+            vertical-alignment: center;
+            horizontal-alignment: root.column.numeric ? right : left;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
+
+component ListHeader inherits Rectangle {
+    in property <ListColumn> column;
+    in property <bool> sorted;
+
+    height: Theme.list-row-height;
+    background: Theme.face;
+    horizontal-stretch: column.width == 0 ? 1 : 0;
+    min-width: column.width;
+    preferred-width: column.width;
+    max-width: column.width == 0 ? 10000px : column.width;
+
+    Bevel {
+        kind: header;
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+
+        Text {
+            text: root.column.title;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.sorted: Icon {
+            source: Icons.caret-down-fill;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+/// A sunken table with raised column headers.
+export component ListView inherits Sunken {
+    in property <[ListColumn]> columns;
+    in property <[ListRow]> rows;
+    in-out property <int> selected: -1;
+    in property <int> sorted-column: 0;
+    in property <bool> show-header: true;
+    in property <length> row-height: Theme.list-row-height;
+    callback row-clicked(int);
+
+    VerticalLayout {
+        if root.show-header: HorizontalLayout {
+            for column[index] in root.columns: ListHeader {
+                column: column;
+                sorted: index == root.sorted-column;
+            }
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+
+                for row[row-index] in root.rows: Rectangle {
+                    height: root.row-height;
+                    background: row-index == root.selected ? Theme.selection : transparent;
+
+                    HorizontalLayout {
+                        for column[index] in root.columns: ListCell {
+                            column: column;
+                            text: index < row.cells.length ? row.cells[index] : "";
+                            icon: index == 0 ? row.icon : @image-url("");
+                            depth: index == 0 ? row.depth : 0;
+                            ink: row-index == root.selected ? Theme.on-selection : Theme.ink;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            root.selected = row-index;
+                            root.row-clicked(row-index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A bold heading over a group of sidebar rows.
+export component SidebarHeading inherits VerticalLayout {
+    in property <string> text;
+
+    padding-top: 8px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+
+    Text {
+        text: root.text;
+        font-family: Theme.bold-font;
+        overflow: elide;
+    }
+}
+
+/// A row in a compact sidebar or a category list: a 16 px icon and its label,
+/// with an optional usage meter under it.
+export component CompactRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    /// From 0 to 1, or below 0 for no meter.
+    in property <float> usage: -1;
+    in property <color> icon-color: Theme.ink;
+    callback clicked;
+
+    height: Theme.compact-row-height;
+    background: root.selected ? Theme.selection : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            colorize: root.selected ? Theme.on-selection : root.icon-color;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.on-selection : Theme.ink;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    if root.usage >= 0: Rectangle {
+        x: 32px;
+        y: root.height - 3px;
+        width: (root.width - 40px) * root.usage;
+        height: 3px;
+        background: Theme.usage;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// The denser sidebar of Media, Devices, Network and System: groups at the
+/// top, places at the bottom.
+export component CompactSidebar inherits Rectangle {
+    width: Theme.sidebar-width;
+    background: @linear-gradient(180deg, Theme.sidebar-top 12.5%, Theme.sidebar-bottom 100%);
+    clip: true;
+
+    VerticalLayout {
+        @children
+    }
+}
+
+/// A list of categories in a sunken panel, beside their settings.
+export component CategoryList inherits Sunken {
+    VerticalLayout {
+        alignment: start;
+        @children
+    }
+}

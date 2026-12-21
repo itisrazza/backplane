@@ -1,0 +1,62 @@
+import { StatusItem } from "top-bar.slint";
+
+export { StatusItem }
+
+export enum PageId {
+    environments,
+    media,
+    devices,
+    network,
+    system,
+}
+
+/// What is open over the page: a menu, a flyout or a dialogue.
+export enum Overlay {
+    none,
+    power-menu,
+    take-snapshot,
+    delete-environment,
+    new-environment,
+    attach-media,
+    create-disk,
+    add-share,
+    file-conflict,
+    localsend-incoming,
+    pair-device,
+    wifi-password,
+    file-picker,
+    environment-picker,
+    error-details,
+    progress,
+    unsaved-changes,
+    restart-required,
+}
+
+/// Where the UI is: which page, section and tab are showing, and what is
+/// open over them.
+export global Navigation {
+    in-out property <PageId> page: PageId.environments;
+    in-out property <Overlay> overlay: Overlay.none;
+    in-out property <StatusItem> flyout: StatusItem.none;
+    /// First run replaces the whole UI on a machine with no environments.
+    in-out property <bool> first-run;
+    in-out property <int> first-run-step;
+
+    in-out property <int> environment: 0;
+    in-out property <int> environment-tab: 0;
+    in-out property <int> hardware-category: 1;
+    in-out property <int> wizard-step: 0;
+
+    in-out property <int> media-section: 0;
+    in-out property <int> localsend-tab: 0;
+    in-out property <int> devices-section: 0;
+    in-out property <int> device-tab: 1;
+    in-out property <int> network-section: 0;
+    in-out property <int> system-section: 0;
+    in-out property <int> activity-tab: 0;
+
+    public function close-overlay() {
+        self.overlay = Overlay.none;
+        self.flyout = StatusItem.none;
+    }
+}

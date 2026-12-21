@@ -1,0 +1,129 @@
+import { Theme, Icon } from "theme.slint";
+import { Bevel } from "widgets.slint";
+
+export enum MenuEntryKind {
+    command,
+    heading,
+    separator,
+}
+
+export struct MenuEntry {
+    kind: MenuEntryKind,
+    icon: image,
+    label: string,
+    /// A word at the right, such as Hard for a reset.
+    hint: string,
+}
+
+/// A command in a menu: a 16 px icon, the label, and an optional hint.
+export component MenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> highlighted;
+    callback clicked;
+
+    property <bool> lit: root.highlighted || touch.has-hover;
+
+    height: 26px;
+    background: lit ? Theme.selection : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        if root.icon.width > 0: Icon {
+            source: root.icon;
+            y: (parent.height - self.height) / 2;
+            colorize: root.lit ? Theme.on-selection : Theme.ink;
+        }
+        Text {
+            text: root.label;
+            color: root.lit ? Theme.on-selection : Theme.ink;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            color: root.lit ? Theme.on-selection : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// An etched rule between sections of a menu.
+export component MenuSeparator inherits Rectangle {
+    height: 8px;
+
+    Rectangle {
+        x: 2px;
+        y: 3px;
+        width: root.width - 4px;
+        height: 1px;
+        background: Theme.tab-edge;
+    }
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: root.width - 4px;
+        height: 1px;
+        background: Theme.highlight;
+    }
+}
+
+/// A small muted heading over a section of a menu.
+export component MenuHeading inherits VerticalLayout {
+    in property <string> text;
+
+    padding-top: 4px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+
+    Text {
+        text: root.text;
+        font-size: Theme.small-size;
+        color: Theme.muted;
+    }
+}
+
+/// A drop-down list of commands.
+export component Menu inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    /// The row drawn as highlighted, for when no pointer is over the menu.
+    in property <int> highlighted: -1;
+    callback activated(int);
+
+    background: Theme.page;
+
+    Bevel { }
+
+    VerticalLayout {
+        padding: 2px;
+
+        for entry[index] in root.entries: VerticalLayout {
+            if entry.kind == MenuEntryKind.command: MenuRow {
+                icon: entry.icon;
+                label: entry.label;
+                hint: entry.hint;
+                highlighted: index == root.highlighted;
+                clicked => {
+                    root.activated(index);
+                }
+            }
+            if entry.kind == MenuEntryKind.heading: MenuHeading {
+                text: entry.label;
+            }
+            if entry.kind == MenuEntryKind.separator: MenuSeparator { }
+        }
+    }
+}
