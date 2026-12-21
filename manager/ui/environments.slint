@@ -1,0 +1,114 @@
+import { Theme, Icon } from "theme.slint";
+import { Sidebar, SidebarItem, SidebarAction } from "sidebar.slint";
+import { BevelButton, PropertyTabs } from "widgets.slint";
+
+export struct Environment {
+    name: string,
+    status: string,
+    machine: string,
+    icon: image,
+}
+
+component Details inherits VerticalLayout {
+    in property <Environment> environment;
+    callback switch-to();
+    callback power();
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            alignment: start;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.environment.name;
+                font-family: Theme.title-font;
+                font-size: 24px;
+                overflow: elide;
+            }
+            Text {
+                text: root.environment.machine;
+                font-size: 14px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            width: 170px;
+            spacing: 4px;
+            alignment: center;
+
+            BevelButton {
+                icon: @image-url("../icons/bootstrap/display.svg");
+                label: "Switch to desktop";
+                clicked => {
+                    root.switch-to();
+                }
+            }
+            BevelButton {
+                icon: @image-url("../icons/bootstrap/power.svg");
+                label: "Power";
+                menu: true;
+                clicked => {
+                    root.power();
+                }
+            }
+        }
+    }
+
+    PropertyTabs {
+        tabs: ["Overview", "Hardware", "Boot", "Snapshots"];
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}
+
+/// The VMs, which the UI calls environments, and the selected one's details.
+export component EnvironmentsPage inherits HorizontalLayout {
+    in property <[Environment]> environments;
+    in-out property <int> selected;
+    callback switch-to(int);
+    callback power(int);
+    callback create();
+
+    Sidebar {
+        for environment[index] in root.environments: SidebarItem {
+            icon: environment.icon;
+            title: environment.name;
+            detail: environment.status;
+            selected: index == root.selected;
+            clicked => {
+                root.selected = index;
+            }
+        }
+        SidebarAction {
+            icon: @image-url("../icons/bootstrap/plus-lg.svg");
+            label: "New environment";
+            clicked => {
+                root.create();
+            }
+        }
+    }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.divider;
+    }
+
+    if root.selected >= 0 && root.selected < root.environments.length: Details {
+        horizontal-stretch: 1;
+        environment: root.environments[root.selected];
+        switch-to => {
+            root.switch-to(root.selected);
+        }
+        power => {
+            root.power(root.selected);
+        }
+    }
+}

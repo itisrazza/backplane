@@ -1,0 +1,49 @@
+import { Theme } from "theme.slint";
+import { TopBar, Page } from "top-bar.slint";
+import { EnvironmentsPage, Environment } from "environments.slint";
+
+export { Environment }
+
+/// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
+/// larger screens.
+export component Manager inherits Window {
+    in property <[Environment]> environments;
+    in-out property <int> selected-environment;
+    in property <string> clock;
+    in-out property <int> current-page;
+    callback switch-to(int);
+
+    min-width: 800px;
+    min-height: 600px;
+    background: Theme.page;
+    default-font-family: Theme.body-font;
+    default-font-size: 13px;
+
+    VerticalLayout {
+        TopBar {
+            pages: [
+                { icon: @image-url("../icons/bootstrap/box-fill.svg"), label: "Environments" },
+                { icon: @image-url("../icons/bootstrap/hdd-fill.svg"), label: "Media" },
+                { icon: @image-url("../icons/bootstrap/pci-card.svg"), label: "Devices" },
+                { icon: @image-url("../icons/bootstrap/gear-wide-connected.svg"), label: "System" },
+            ];
+            current-page: root.current-page;
+            clock: root.clock;
+            select-page(index) => {
+                root.current-page = index;
+            }
+        }
+
+        if root.current-page == 0: EnvironmentsPage {
+            vertical-stretch: 1;
+            environments: root.environments;
+            selected <=> root.selected-environment;
+            switch-to(index) => {
+                root.switch-to(index);
+            }
+        }
+        if root.current-page != 0: Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+}

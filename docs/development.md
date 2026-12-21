@@ -101,6 +101,8 @@ initrd = "initrd"
 
 It then appears under **Switch to…** in the interrupt menu.
 
+The UI can also be looked at without a VM: `cargo run -p backplane-manager --example screenshot -- out.png [width height [page]]` renders it with sample data to a PNG. The design it follows is laid out for 800×600 and stretches to larger screens. `manager/scripts/make-fonts.sh` regenerates its Nunito Sans fonts from the upstream variable font.
+
 The kernel is `tinyconfig` with the options in `os/bp-manager/kernel.config`, all built in. The build fails if one of them does not make it into the final configuration, as happens when its dependencies are missing.
 
 ## Staying in control

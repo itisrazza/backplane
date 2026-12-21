@@ -1,0 +1,40 @@
+import "../fonts/NunitoSans-Regular.ttf";
+import "../fonts/NunitoSans-Title.ttf";
+import "../fonts/PxPlus_ToshibaTxL1_8x16.ttf";
+import "../fonts/PxPlus_ToshibaTxL2_8x16.ttf";
+
+export global Theme {
+    out property <color> bar: #000000;
+    out property <color> page: #ffffff;
+    out property <color> selection: #000080;
+    out property <color> divider: #d9d9d9;
+    out property <color> face: #e0e0e0;
+    out property <color> button-ring: #b8b8b8;
+    out property <color> highlight: #ffffff;
+    out property <color> shadow: #000000;
+    out property <color> tab-edge: #808080;
+    out property <color> inactive-tab: #eeeeee;
+    out property <color> inactive-tab-edge: #e0e0e0;
+
+    out property <string> body-font: "Nunito Sans";
+    out property <string> title-font: "Nunito Sans Title";
+    // The Toshiba text-mode fonts, drawn one font pixel to a screen pixel.
+    out property <string> pixel-font: "PxPlus ToshibaTxL1 8x16";
+    out property <string> pixel-font-light: "PxPlus ToshibaTxL2 8x16";
+    out property <length> pixel-font-size: 16px;
+}
+
+/// Text in one of the pixel fonts.
+export component PixelText inherits Text {
+    in property <bool> light;
+    font-family: light ? Theme.pixel-font-light : Theme.pixel-font;
+    font-size: Theme.pixel-font-size;
+    vertical-alignment: center;
+}
+
+/// A 16 px Bootstrap icon in a single colour.
+export component Icon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: #000000;
+}

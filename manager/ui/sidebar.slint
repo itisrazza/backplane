@@ -1,0 +1,105 @@
+import { Theme, PixelText, Icon } from "theme.slint";
+
+/// The list down the left of a page.
+export component Sidebar inherits Rectangle {
+    width: 240px;
+    background: @linear-gradient(180deg, #ffffff 12.5%, #e0e0e0 100%);
+    clip: true;
+
+    VerticalLayout {
+        alignment: start;
+        @children
+    }
+}
+
+/// An entry with a large icon, a name in the pixel font, and a line of detail.
+export component SidebarItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 50px;
+    background: selected ? Theme.selection : transparent;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        Rectangle {
+            width: 32px;
+            height: 32px;
+
+            if root.icon.width > 0: Image {
+                source: root.icon;
+                width: 32px;
+                height: 32px;
+            }
+            // Until VMs carry an icon of their own.
+            if root.icon.width == 0: Rectangle {
+                background: root.selected ? #ffffff : #808080;
+                border-radius: 4px;
+                Icon {
+                    source: @image-url("../icons/bootstrap/display.svg");
+                    colorize: root.selected ? Theme.selection : #ffffff;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            PixelText {
+                text: root.title;
+                color: root.selected ? #ffffff : #000000;
+                overflow: elide;
+            }
+            Text {
+                text: root.detail;
+                font-size: 13px;
+                color: root.selected ? #ffffff : #000000;
+                overflow: elide;
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// An action at the end of a list, such as adding an entry.
+export component SidebarAction inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked;
+
+    height: 34px;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        Rectangle {
+            width: 32px;
+            Icon {
+                source: root.icon;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 13px;
+            vertical-alignment: top;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}

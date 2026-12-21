@@ -1,0 +1,146 @@
+import { Theme, Icon } from "theme.slint";
+
+/// A raised button, after Windows' 3D buttons, with a grey ring around it.
+export component BevelButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    /// Shows a caret, for a button that opens a menu.
+    in property <bool> menu;
+    callback clicked;
+
+    height: 29px;
+    background: Theme.face;
+
+    // A Windows-style raised edge: lit on the top and left, in shadow on the
+    // bottom and right.
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.highlight;
+    }
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.highlight;
+    }
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.shadow;
+    }
+    Rectangle {
+        x: root.width - 1px;
+        width: 1px;
+        background: Theme.shadow;
+    }
+
+    Rectangle {
+        x: -1px;
+        y: -1px;
+        width: parent.width + 2px;
+        height: parent.height + 2px;
+        border-width: 1px;
+        border-color: Theme.button-ring;
+    }
+
+    HorizontalLayout {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 8px;
+
+        Icon {
+            source: root.icon;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.label;
+            font-size: 14px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.menu: Icon {
+            source: @image-url("../icons/bootstrap/caret-down-fill.svg");
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component PropertyTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+
+    height: 24px;
+
+    // Inactive tabs sit a pixel lower, behind the line under the tab bar.
+    Rectangle {
+        y: root.active ? 0 : 1px;
+        height: root.active ? 24px : 22px;
+        background: root.active ? Theme.page : Theme.inactive-tab;
+        border-width: 1px;
+        border-color: root.active ? Theme.tab-edge : Theme.inactive-tab-edge;
+        border-top-left-radius: 2px;
+        border-top-right-radius: 2px;
+    }
+    // The active tab opens onto the page below it.
+    if root.active: Rectangle {
+        x: 1px;
+        y: 23px;
+        width: root.width - 2px;
+        height: 1px;
+        background: Theme.page;
+    }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+
+        Text {
+            text: root.label;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// Classic tabs over a page of properties.
+export component PropertyTabs inherits Rectangle {
+    in property <[string]> tabs;
+    in-out property <int> current;
+
+    height: 24px;
+
+    Rectangle {
+        y: 23px;
+        height: 1px;
+        background: Theme.tab-edge;
+    }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        spacing: -1px;
+        alignment: start;
+
+        for tab[index] in root.tabs: PropertyTab {
+            label: tab;
+            active: index == root.current;
+            z: self.active ? 1 : 0;
+            clicked => {
+                root.current = index;
+            }
+        }
+    }
+}

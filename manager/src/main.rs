@@ -5,10 +5,9 @@ mod boot;
 
 use std::process::{self, ExitCode};
 
+use backplane_manager::Manager;
 use slint::ComponentHandle;
 use tracing::{error, info};
-
-slint::include_modules!();
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
@@ -43,10 +42,10 @@ fn run(is_init: bool) -> Result<(), Error> {
         boot::prepare()?;
     }
 
-    let setup = Setup::new().map_err(Error::Platform)?;
-    setup.set_status("Connecting to the host…".into());
-    info!("showing the setup UI");
-    setup.run().map_err(Error::Platform)
+    let manager = Manager::new().map_err(Error::Platform)?;
+    backplane_manager::show_sample(&manager);
+    info!("showing the management UI");
+    manager.run().map_err(Error::Platform)
 }
 
 fn display_chain(error: &dyn std::error::Error) -> String {
