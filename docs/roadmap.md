@@ -15,9 +15,9 @@
 - Power button opens a basic interrupt menu: Resume, Shut down guest, Power off guest.
 - Shows a QEMU guest through its D-Bus display and forwards input. Working on venus with Windows XP.
 - Follow-ups from testing:
-  - Guests larger than the panel are cropped to the top-left, and the pointer can move into the hidden area.
-  - Scrolling is untested.
-  - Pick the DRM device by its connected panel, or from configuration. displayd uses the first card for now.
+  - Guests larger than the panel are cropped to the top-left, and the pointer can move into the hidden area. Fine for now.
+  - Scrolling is untested, and not needed yet.
+  - Pick the DRM device by its connected panel, or from configuration. displayd uses the first card for now. Deferred until the management VM runs.
 
 ### 3. backplaned and vm
 
@@ -25,6 +25,11 @@
 - `backplaned` owns configuration and the VM class rules.
 - One primary VM plus portable VMs running at once, switchable from the interrupt menu.
 - USB pass-through policy for the primary VM, and redirecting a device to a portable VM by hand.
+- Switching, autostart, and USB pass-through, redirection and hot-plug are working on venus, with Windows XP and a diskless portable VM.
+- Follow-ups from testing:
+  - Switching shows the splash for a moment while `displayd` connects to the next VM's display. Holding a display connection to every running VM would make it instant.
+  - After `backplaned` restarts, it shows the primary VM rather than whichever VM was in front.
+  - venus needs a udev rule giving QEMU the USB device nodes (see [development](development.md#usb-pass-through)).
 
 ### 4. Management VM
 
@@ -48,8 +53,6 @@
 
 ## Open questions
 
-- **Implementation language** for the host services.
-- **Testing approach.**
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
