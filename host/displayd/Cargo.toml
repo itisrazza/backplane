@@ -16,7 +16,7 @@ input = "0.10.0"
 rustix = { version = "1.1.6", features = ["fs", "event", "process", "net", "mm"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-spleen-font = { version = "0.2.0", features = ["s16x32"] }
+spleen-font = "0.2.0"
 thiserror = "2.0.21"
 tracing = "0.1.45"
 zbus = { version = "6.8.0", features = ["p2p"] }

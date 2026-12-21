@@ -2,6 +2,8 @@
 
 use backplane_protocol::display::{Action, Class, VmEntry};
 
+use crate::icons::Icon;
+
 // evdev keycodes the menu responds to.
 const KEY_ESC: u32 = 1;
 const KEY_ENTER: u32 = 28;
@@ -46,8 +48,14 @@ enum Page {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub title: String,
-    pub items: Vec<String>,
+    pub items: Vec<Entry>,
     pub selected: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub icon: Icon,
+    pub label: String,
 }
 
 /// The menu, with the VMs as they were when it opened.
@@ -75,7 +83,10 @@ impl Menu {
             items: self
                 .items()
                 .into_iter()
-                .map(|item| self.label(item))
+                .map(|item| Entry {
+                    icon: icon(item),
+                    label: self.label(item),
+                })
                 .collect(),
             selected: self.selected,
         }
@@ -220,6 +231,18 @@ impl Menu {
     }
 }
 
+fn icon(item: Item) -> Icon {
+    match item {
+        Item::Resume => Icon::Play,
+        Item::SwitchTo | Item::ConfirmReplace => Icon::SwitchTo,
+        Item::ShutDownGuest => Icon::Power,
+        Item::PowerOffGuest | Item::ConfirmPowerOff => Icon::Plug,
+        Item::Vm(_) => Icon::Display,
+        Item::Back => Icon::Back,
+        Item::Cancel => Icon::Cancel,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,7 +297,8 @@ mod tests {
             let view = menu.view();
             assert_eq!(outcome, case.outcome, "{}", case.name);
             assert_eq!(view.title, case.title, "{}", case.name);
-            assert_eq!(view.items, case.items, "{}", case.name);
+            let labels: Vec<&str> = view.items.iter().map(|item| item.label.as_str()).collect();
+            assert_eq!(labels, case.items, "{}", case.name);
         }
     }
 

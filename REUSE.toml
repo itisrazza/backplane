@@ -24,6 +24,18 @@ SPDX-FileCopyrightText = "2016-2020 VileR (https://int10h.org/oldschool-pc-fonts
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
+path = "host/displayd/fonts/*.psfu"
+precedence = "override"
+SPDX-FileCopyrightText = "2016-2020 VileR (https://int10h.org/oldschool-pc-fonts/)"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = "host/displayd/src/icons.rs"
+precedence = "override"
+SPDX-FileCopyrightText = "2019-2024 The Bootstrap Authors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "manager/icons/bootstrap/*.svg"
 precedence = "override"
 SPDX-FileCopyrightText = "2019-2024 The Bootstrap Authors"

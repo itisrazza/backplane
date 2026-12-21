@@ -1,4 +1,4 @@
-use spleen_font::{FONT_16X32, PSF2Font};
+use spleen_font::PSF2Font;
 
 use crate::frame::{Frame, Xrgb};
 
@@ -8,6 +8,10 @@ pub struct Error {
     reason: &'static str,
 }
 
+/// The Toshiba text-mode font from the Oldschool PC Font Pack, converted by
+/// `scripts/gen-psf.py`. The management UI uses the same font.
+const TOSHIBA_8X16: &[u8] = include_bytes!("../fonts/ToshibaTxL1-8x16.psfu");
+
 /// A fixed-width bitmap font.
 pub struct Font {
     psf: PSF2Font<'static>,
@@ -15,7 +19,7 @@ pub struct Font {
 
 impl Font {
     pub fn new() -> Result<Self, Error> {
-        PSF2Font::new(FONT_16X32)
+        PSF2Font::new(TOSHIBA_8X16)
             .map(|psf| Self { psf })
             .map_err(|reason| Error { reason })
     }

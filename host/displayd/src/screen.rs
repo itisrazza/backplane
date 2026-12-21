@@ -1,6 +1,7 @@
 use crate::{
     damage::Damage,
     frame::{Frame, Image, Rect, Xrgb},
+    icons::Icon,
     menu, splash,
     surface::Surface,
     text::{self, Font},
@@ -8,12 +9,20 @@ use crate::{
 
 const LETTERBOX: Xrgb = Xrgb(0x0000_0000);
 
-const MENU_BORDER: Xrgb = Xrgb(0x00c0_c0c0);
-const MENU_BACKGROUND: Xrgb = Xrgb(0x0020_2020);
-const MENU_TEXT: Xrgb = Xrgb(0x00e0_e0e0);
-const MENU_SELECTED_BACKGROUND: Xrgb = Xrgb(0x00c0_c0c0);
-const MENU_SELECTED_TEXT: Xrgb = Xrgb(0x0000_0000);
-const MENU_BORDER_WIDTH: u32 = 2;
+// The menu follows the management UI: a black title bar, a white list, and
+// the selected item in navy.
+const MENU_BORDER: Xrgb = Xrgb(0x0080_8080);
+const MENU_TITLE_BACKGROUND: Xrgb = Xrgb(0x0000_0000);
+const MENU_TITLE_TEXT: Xrgb = Xrgb(0x00ff_ffff);
+const MENU_BACKGROUND: Xrgb = Xrgb(0x00ff_ffff);
+const MENU_TEXT: Xrgb = Xrgb(0x0000_0000);
+const MENU_SELECTED_BACKGROUND: Xrgb = Xrgb(0x0000_0080);
+const MENU_SELECTED_TEXT: Xrgb = Xrgb(0x00ff_ffff);
+const MENU_MIN_WIDTH: u32 = 240;
+const MENU_PADDING: u32 = 8;
+/// A row holds a line of text or an icon, with this much above and below.
+const MENU_ROW_PADDING: u32 = 4;
+const ICON_SIZE: u32 = 16;
 
 /// What is on screen: the foreground guest, or the splash until there is one,
 /// with the interrupt menu over it when open.
@@ -103,53 +112,72 @@ fn draw_guest(frame: &mut Frame, surface: &Surface, region: &Damage) {
 
 /// Draws the menu as a bordered panel in the middle of the frame.
 fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
-    let glyph_width = font.glyph_width();
-    let glyph_height = font.glyph_height();
-    let padding = glyph_height / 2;
-    let row_height = glyph_height + glyph_height / 4;
-    let title_gap = glyph_height / 2;
+    let row_height = font.glyph_height().max(ICON_SIZE) + 2 * MENU_ROW_PADDING;
+    let label_offset = MENU_PADDING + ICON_SIZE + MENU_PADDING;
 
     let widest_item = menu
         .items
         .iter()
-        .map(|item| font.width_of(item) + 2 * glyph_width)
+        .map(|item| label_offset + font.width_of(&item.label) + MENU_PADDING)
         .max()
         .unwrap_or(0);
-    let content_width = font.width_of(&menu.title).max(widest_item);
+    let width = (font.width_of(&menu.title) + 2 * MENU_PADDING)
+        .max(widest_item)
+        .max(MENU_MIN_WIDTH);
     let item_count = u32::try_from(menu.items.len()).unwrap_or(u32::MAX);
+    let list_height = item_count.saturating_mul(row_height) + 2 * MENU_ROW_PADDING;
     let panel = Rect::centred(
         frame.width(),
         frame.height(),
-        content_width + 2 * padding,
-        padding + glyph_height + title_gap + item_count.saturating_mul(row_height) + padding,
+        width,
+        row_height + list_height,
     );
 
     frame.fill_rect(
         Rect {
-            x: panel.x.saturating_sub(MENU_BORDER_WIDTH),
-            y: panel.y.saturating_sub(MENU_BORDER_WIDTH),
-            width: panel.width + 2 * MENU_BORDER_WIDTH,
-            height: panel.height + 2 * MENU_BORDER_WIDTH,
+            x: panel.x.saturating_sub(1),
+            y: panel.y.saturating_sub(1),
+            width: panel.width + 2,
+            height: panel.height + 2,
         },
         MENU_BORDER,
     );
-    frame.fill_rect(panel, MENU_BACKGROUND);
+    frame.fill_rect(
+        Rect {
+            height: row_height,
+            ..panel
+        },
+        MENU_TITLE_BACKGROUND,
+    );
+    let text_inset = (row_height - font.glyph_height()) / 2;
+    font.draw(
+        frame,
+        &menu.title,
+        panel.x + MENU_PADDING,
+        panel.y + text_inset,
+        MENU_TITLE_TEXT,
+    );
 
-    let left = panel.x + padding;
-    font.draw(frame, &menu.title, left, panel.y + padding, MENU_TEXT);
-
-    let items_top = panel.y + padding + glyph_height + title_gap;
-    (items_top..)
+    let list_top = panel.y + row_height;
+    frame.fill_rect(
+        Rect {
+            y: list_top,
+            height: list_height,
+            ..panel
+        },
+        MENU_BACKGROUND,
+    );
+    let icon_inset = (row_height - ICON_SIZE) / 2;
+    (list_top + MENU_ROW_PADDING..)
         .step_by(row_height as usize)
         .zip(menu.items.iter().enumerate())
         .for_each(|(row_y, (index, item))| {
-            let text = if index == menu.selected {
+            let colour = if index == menu.selected {
                 frame.fill_rect(
                     Rect {
-                        x: left,
                         y: row_y,
-                        width: content_width,
                         height: row_height,
+                        ..panel
                     },
                     MENU_SELECTED_BACKGROUND,
                 );
@@ -157,7 +185,27 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
             } else {
                 MENU_TEXT
             };
-            let text_y = row_y + (row_height - glyph_height) / 2;
-            font.draw(frame, item, left + glyph_width, text_y, text);
+            draw_icon(
+                frame,
+                item.icon,
+                panel.x + MENU_PADDING,
+                row_y + icon_inset,
+                colour,
+            );
+            font.draw(
+                frame,
+                &item.label,
+                panel.x + label_offset,
+                row_y + text_inset,
+                colour,
+            );
         });
+}
+
+fn draw_icon(frame: &mut Frame, icon: Icon, x: u32, y: u32, colour: Xrgb) {
+    (y..).zip(icon.rows()).for_each(|(row_y, &row)| {
+        (0..ICON_SIZE)
+            .filter(|column| row & (1 << (ICON_SIZE - 1 - column)) != 0)
+            .for_each(|column| frame.put_pixel(x + column, row_y, colour));
+    });
 }

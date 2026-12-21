@@ -2,6 +2,7 @@ mod control;
 mod damage;
 mod display;
 mod frame;
+mod icons;
 mod input;
 mod menu;
 mod qemu;
