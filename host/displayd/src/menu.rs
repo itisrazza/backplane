@@ -24,6 +24,8 @@ enum Item {
     SwitchTo,
     ShutDownGuest,
     PowerOffGuest,
+    /// Switch to the management VM, by its index in the menu's VM list.
+    Settings(usize),
     /// A VM to switch to, by its index in the menu's VM list.
     Vm(usize),
     Back,
@@ -133,6 +135,7 @@ impl Menu {
             (Item::PowerOffGuest, _) => self.go(Page::ConfirmPowerOff),
             (Item::ConfirmPowerOff, Some(vm)) => Outcome::Run(Action::PowerOffGuest { vm }),
             (Item::Vm(target), _) => self.switch_to(target),
+            (Item::Settings(target), _) => self.run_switch(target),
             (Item::ConfirmReplace, _) => match self.page {
                 Page::ConfirmReplace { target, .. } => self.run_switch(target),
                 _ => Outcome::Stay,
@@ -167,18 +170,32 @@ impl Menu {
     }
 
     /// The VMs other than the foreground one, by index.
-    fn others(&self) -> impl Iterator<Item = usize> {
+    fn others(&self) -> impl Iterator<Item = (usize, &VmEntry)> {
         self.vms
             .iter()
             .enumerate()
             .filter(|(_, vm)| Some(&vm.id) != self.foreground.as_ref())
+    }
+
+    /// The VMs to offer under Switch to: the management VM has an item of its
+    /// own.
+    fn switch_targets(&self) -> impl Iterator<Item = usize> {
+        self.others()
+            .filter(|(_, vm)| vm.class != Class::Management)
+            .map(|(index, _)| index)
+    }
+
+    /// The management VM, unless it is the foreground one.
+    fn settings(&self) -> Option<usize> {
+        self.others()
+            .find(|(_, vm)| vm.class == Class::Management)
             .map(|(index, _)| index)
     }
 
     fn items(&self) -> Vec<Item> {
         match self.page {
             Page::Main => {
-                let switch = self.others().next().map(|_| Item::SwitchTo);
+                let switch = self.switch_targets().next().map(|_| Item::SwitchTo);
                 let guest = self
                     .foreground
                     .as_ref()
@@ -187,9 +204,14 @@ impl Menu {
                     .into_iter()
                     .chain(switch)
                     .chain(guest.into_iter().flatten())
+                    .chain(self.settings().map(Item::Settings))
                     .collect()
             }
-            Page::SwitchTo => self.others().map(Item::Vm).chain([Item::Back]).collect(),
+            Page::SwitchTo => self
+                .switch_targets()
+                .map(Item::Vm)
+                .chain([Item::Back])
+                .collect(),
             Page::ConfirmPowerOff => vec![Item::Cancel, Item::ConfirmPowerOff],
             Page::ConfirmReplace { .. } => vec![Item::Cancel, Item::ConfirmReplace],
         }
@@ -218,6 +240,7 @@ impl Menu {
             Item::SwitchTo => "Switch to…".to_owned(),
             Item::ShutDownGuest => "Shut down guest".to_owned(),
             Item::PowerOffGuest => "Power off guest".to_owned(),
+            Item::Settings(_) => "Settings".to_owned(),
             Item::Vm(index) => match self.vms.get(index) {
                 Some(vm) if vm.running => vm.name.clone(),
                 Some(vm) => format!("{} (not running)", vm.name),
@@ -237,6 +260,7 @@ fn icon(item: Item) -> Icon {
         Item::SwitchTo | Item::ConfirmReplace => Icon::SwitchTo,
         Item::ShutDownGuest => Icon::Power,
         Item::PowerOffGuest | Item::ConfirmPowerOff => Icon::Plug,
+        Item::Settings(_) => Icon::Settings,
         Item::Vm(_) => Icon::Display,
         Item::Back => Icon::Back,
         Item::Cancel => Icon::Cancel,
@@ -266,6 +290,10 @@ mod tests {
 
     fn win7() -> VmEntry {
         entry("win7", "Windows 7", Class::Primary, false)
+    }
+
+    fn manager(running: bool) -> VmEntry {
+        entry("manager", "Backplane Setup", Class::Management, running)
     }
 
     struct Case {
@@ -494,6 +522,69 @@ mod tests {
                 outcome: Outcome::Stay,
                 title: "Backplane",
                 items: MAIN,
+            },
+        ]);
+    }
+
+    #[test]
+    fn settings() {
+        check(vec![
+            Case {
+                name: "the management VM is an item of its own",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false), manager(false)],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &[
+                    "Resume",
+                    "Switch to…",
+                    "Shut down guest",
+                    "Power off guest",
+                    "Settings",
+                ],
+            },
+            Case {
+                name: "Switch to leaves out the management VM",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false), manager(false)],
+                keys: &[KEY_DOWN, KEY_ENTER],
+                outcome: Outcome::Stay,
+                title: "Switch to",
+                items: &["Blank (not running)", "Back"],
+            },
+            Case {
+                name: "Settings switches to the management VM",
+                foreground: Some("xp"),
+                vms: vec![xp(), blank(false), manager(false)],
+                keys: &[KEY_UP, KEY_ENTER],
+                outcome: switch_to("manager"),
+                title: "Backplane",
+                items: &[
+                    "Resume",
+                    "Switch to…",
+                    "Shut down guest",
+                    "Power off guest",
+                    "Settings",
+                ],
+            },
+            Case {
+                name: "with only the management VM besides, there is nothing to switch to",
+                foreground: Some("xp"),
+                vms: vec![xp(), manager(true)],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &["Resume", "Shut down guest", "Power off guest", "Settings"],
+            },
+            Case {
+                name: "Settings is not offered from the management VM",
+                foreground: Some("manager"),
+                vms: vec![xp(), manager(true)],
+                keys: &[],
+                outcome: Outcome::Stay,
+                title: "Backplane",
+                items: &["Resume", "Switch to…", "Shut down guest", "Power off guest"],
             },
         ]);
     }

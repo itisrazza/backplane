@@ -10,6 +10,7 @@ pub enum Icon {
     SwitchTo,
     Power,
     Plug,
+    Settings,
     Display,
     Back,
     Cancel,
@@ -23,6 +24,7 @@ impl Icon {
             Self::SwitchTo => &SWITCH_TO,
             Self::Power => &POWER,
             Self::Plug => &PLUG,
+            Self::Settings => &SETTINGS,
             Self::Display => &DISPLAY,
             Self::Back => &BACK,
             Self::Cancel => &CANCEL,
@@ -108,6 +110,26 @@ const PLUG: [u16; 16] = [
     0b0001111100000000,
     0b0011000000000000,
     0b0010000000000000,
+];
+
+/// bi-gear-wide-connected
+const SETTINGS: [u16; 16] = [
+    0b0000000110000000,
+    0b0000111111110000,
+    0b0001111111111000,
+    0b0001110000111000,
+    0b0111110000011110,
+    0b0111011000001110,
+    0b0110001100000110,
+    0b1110000111111111,
+    0b1110000111111111,
+    0b0110001100000110,
+    0b0111011000001110,
+    0b0111110000011110,
+    0b0011110000111100,
+    0b0001111111111000,
+    0b0000111111110000,
+    0b0000000110000000,
 ];
 
 /// bi-display

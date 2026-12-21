@@ -26,6 +26,7 @@ ICONS = [
     ("SwitchTo", "arrow-left-right"),
     ("Power", "power"),
     ("Plug", "plug-fill"),
+    ("Settings", "gear-wide-connected"),
     ("Display", "display"),
     ("Back", "arrow-left"),
     ("Cancel", "x-lg"),
