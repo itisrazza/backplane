@@ -8,7 +8,10 @@ use std::{
     process::Command,
 };
 
-use backplane_config::Vm;
+mod control;
+mod usb;
+
+use backplane_config::{UsbId, Vm};
 use backplane_protocol::{
     self as protocol, Connection,
     display::{Action, Update, VmEntry},
@@ -24,13 +27,26 @@ use tracing::{error, info, warn};
 use crate::{
     Error,
     rules::{self, Running, Switch},
+    usb::{Device, Watcher},
     vm::RunningVm,
 };
 
+use self::usb::Tracked;
+
 const SIGNALS: usize = 0;
-const LISTENER: usize = 1;
-/// The running VMs come next, then the displayd connections.
-const VMS: usize = 2;
+const DISPLAY_LISTENER: usize = 1;
+const CONTROL_LISTENER: usize = 2;
+const USB: usize = 3;
+/// The running VMs come next, then the displayd connections, then the
+/// backplanectl ones.
+const VMS: usize = 4;
+
+/// The sockets `backplaned` serves.
+pub struct Sockets {
+    pub signals: UnixStream,
+    pub displays: UnixListener,
+    pub controls: UnixListener,
+}
 
 pub struct State {
     runtime: PathBuf,
@@ -40,14 +56,22 @@ pub struct State {
     /// A primary VM to start once the running one has shut down.
     queued: Option<String>,
     displays: Vec<Connection>,
+    controls: Vec<Connection>,
+    /// USB devices the host keeps.
+    keep: Vec<UsbId>,
+    watcher: Watcher,
+    usb: Vec<Tracked>,
     power_off_when_idle: bool,
 }
 
 impl State {
+    /// Takes over the VMs already `running`, and the USB devices they hold.
     pub fn new(
         runtime: &Path,
         vms: Vec<Vm>,
         running: Vec<RunningVm>,
+        keep: Vec<UsbId>,
+        (watcher, devices): (Watcher, Vec<Device>),
         power_off_when_idle: bool,
     ) -> Self {
         let mut state = Self {
@@ -57,9 +81,15 @@ impl State {
             foreground: None,
             queued: None,
             displays: Vec::new(),
+            controls: Vec::new(),
+            keep,
+            watcher,
+            usb: devices.into_iter().map(Tracked::new).collect(),
             power_off_when_idle,
         };
         state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
+        state.adopt_usb();
+        state.reconcile_usb();
         state
     }
 
@@ -97,41 +127,69 @@ impl State {
         self.runtime.join("backplaned.started")
     }
 
-    /// Serves displayd until a signal arrives. VMs keep running after
-    /// backplaned exits; it reconnects to them when it starts again.
-    pub fn serve(&mut self, signals: &UnixStream, listener: &UnixListener) -> Result<(), Error> {
+    /// Serves displayd and backplanectl until a signal arrives. VMs keep
+    /// running after backplaned exits; it reconnects to them when it starts
+    /// again.
+    pub fn serve(&mut self, sockets: &Sockets) -> Result<(), Error> {
         loop {
-            let readable = self.wait(signals, listener)?;
+            let readable = self.wait(sockets)?;
             let is_readable = |index| readable.get(index).copied().unwrap_or(false);
 
             if is_readable(SIGNALS) {
                 info!("signal received, exiting");
                 return Ok(());
             }
-            if is_readable(LISTENER) {
-                let accepted = backplane_service::accept_all(listener).map_err(Error::Accept)?;
-                accepted
-                    .into_iter()
-                    .map(Connection::new)
-                    .for_each(|display| self.add_display(display));
-            }
             let vm_count = self.running.len();
+            let display_count = self.displays.len();
             let vms_readable = readable.get(VMS..VMS + vm_count).unwrap_or_default();
-            let displays_readable = readable.get(VMS + vm_count..).unwrap_or_default();
+            let displays_readable = readable
+                .get(VMS + vm_count..VMS + vm_count + display_count)
+                .unwrap_or_default();
+            let controls_readable = readable
+                .get(VMS + vm_count + display_count..)
+                .unwrap_or_default();
 
             let actions = self.receive_actions(displays_readable);
             self.check_vms(vms_readable);
             for action in actions {
                 self.perform(action);
             }
+            if is_readable(USB) {
+                self.handle_usb_events();
+            }
+            self.serve_controls(controls_readable);
+
+            // New connections come last, so the indices above still match.
+            if is_readable(DISPLAY_LISTENER) {
+                let accepted =
+                    backplane_service::accept_all(&sockets.displays).map_err(Error::Accept)?;
+                accepted
+                    .into_iter()
+                    .map(Connection::new)
+                    .for_each(|display| self.add_display(display));
+            }
+            if is_readable(CONTROL_LISTENER) {
+                let accepted =
+                    backplane_service::accept_all(&sockets.controls).map_err(Error::Accept)?;
+                info!(count = accepted.len(), "backplanectl connected");
+                self.controls
+                    .extend(accepted.into_iter().map(Connection::new));
+            }
         }
     }
 
-    fn wait(&self, signals: &UnixStream, listener: &UnixListener) -> Result<Vec<bool>, Error> {
-        let mut fds: Vec<PollFd> = [signals.as_fd(), listener.as_fd()]
+    fn wait(&self, sockets: &Sockets) -> Result<Vec<bool>, Error> {
+        let fixed = [
+            sockets.signals.as_fd(),
+            sockets.displays.as_fd(),
+            sockets.controls.as_fd(),
+            self.watcher.as_fd(),
+        ];
+        let mut fds: Vec<PollFd> = fixed
             .into_iter()
             .chain(self.running.iter().map(AsFd::as_fd))
             .chain(self.displays.iter().map(AsFd::as_fd))
+            .chain(self.controls.iter().map(AsFd::as_fd))
             .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
             .collect();
         match poll(&mut fds, None) {
@@ -177,7 +235,10 @@ impl State {
             return;
         }
         match RunningVm::start(id, &self.runtime) {
-            Ok(vm) => self.running.push(vm),
+            Ok(vm) => {
+                self.running.push(vm);
+                self.reconcile_usb();
+            }
             Err(error) => error!(id, error = %display_chain(&error), "failed to start VM"),
         }
     }
@@ -262,19 +323,27 @@ impl State {
         info!(?action, "menu action");
         match action {
             Action::SwitchTo { vm } => self.switch_to(&vm),
-            Action::ShutDownGuest { vm } => self.request(&vm, &Request::PowerDown),
-            Action::PowerOffGuest { vm } => self.request(&vm, &Request::PowerOff),
+            Action::ShutDownGuest { vm } => {
+                self.request(&vm, &Request::PowerDown);
+            }
+            Action::PowerOffGuest { vm } => {
+                self.request(&vm, &Request::PowerOff);
+            }
         }
     }
 
-    fn request(&mut self, id: &str, request: &Request) {
+    /// Sends `request` to the running VM `id`. A failure is logged. Returns
+    /// whether it succeeded.
+    fn request(&mut self, id: &str, request: &Request) -> bool {
         let Some(vm) = self.running_mut(id) else {
             warn!(id, ?request, "VM is not running");
-            return;
+            return false;
         };
-        if let Err(error) = vm.request(request.clone()) {
-            error!(id, ?request, error = %display_chain(&error), "request to VM failed");
-        }
+        vm.request(request.clone())
+            .inspect_err(|error| {
+                error!(id, ?request, error = %display_chain(error), "request to VM failed");
+            })
+            .is_ok()
     }
 
     fn switch_to(&mut self, id: &str) {
@@ -331,12 +400,14 @@ impl State {
     }
 
     fn on_stopped(&mut self, stopped: &[String]) {
+        self.release_usb(stopped);
         let primary_running = rules::running_primary(&self.running_rules()).is_some();
         let queued = self.queued.take_if(|_| !primary_running);
         if let Some(id) = &queued {
             info!(id, "starting the queued primary VM");
             self.start(id);
         }
+        self.reconcile_usb();
         self.broadcast(Self::send_vms);
 
         let next = queued

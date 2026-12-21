@@ -18,6 +18,7 @@ use backplane_protocol::{Connection, vm::Request};
 use backplane_qmp::Qmp;
 use backplane_service::display_chain;
 use clap::Parser;
+use control::Control;
 use rustix::{
     event::{PollFd, PollFlags, poll},
     io::Errno,
@@ -132,9 +133,9 @@ fn supervise(
 ) -> Result<ExitStatus, Error> {
     let pid = Pid::from_child(child);
     let exited = pidfd_open(pid, PidfdFlags::empty()).map_err(Error::Pidfd)?;
-    let mut qmp = connect_qmp(child, qmp_path)?;
+    let mut control = Control::new(connect_qmp(child, qmp_path)?);
     let signals = backplane_service::signal_pipe().map_err(Error::Signals)?;
-    serve(child, &exited, &signals, listener, &mut qmp)
+    serve(child, &exited, &signals, listener, &mut control)
 }
 
 /// Kills QEMU when `vm` cannot look after it.
@@ -182,7 +183,7 @@ fn serve(
     exited: &OwnedFd,
     signals: &UnixStream,
     listener: &UnixListener,
-    qmp: &mut Qmp,
+    control: &mut Control,
 ) -> Result<ExitStatus, Error> {
     let mut clients: Vec<Connection> = Vec::new();
     loop {
@@ -197,7 +198,7 @@ fn serve(
         if is_readable(SIGNALS) {
             backplane_service::drain(signals);
             info!("signal received; asking the guest to shut down");
-            let (reply, _) = control::handle(&Request::PowerDown, qmp);
+            let (reply, _) = control.handle(&Request::PowerDown);
             info!(?reply, "shutdown requested");
         }
         if is_readable(LISTENER) {
@@ -207,7 +208,7 @@ fn serve(
         }
         let mut index = CLIENTS;
         clients.retain_mut(|client| {
-            let keep = !is_readable(index) || respond(client, qmp);
+            let keep = !is_readable(index) || respond(client, control);
             index += 1;
             keep
         });
@@ -239,7 +240,7 @@ fn wait(
 }
 
 /// Answers one request. Returns whether to keep the client.
-fn respond(client: &mut Connection, qmp: &mut Qmp) -> bool {
+fn respond(client: &mut Connection, control: &mut Control) -> bool {
     let request = match client.receive::<Request>() {
         Ok(received) => received.message,
         Err(backplane_protocol::Error::Closed) => {
@@ -251,7 +252,7 @@ fn respond(client: &mut Connection, qmp: &mut Qmp) -> bool {
             return false;
         }
     };
-    let (reply, fd) = control::handle(&request, qmp);
+    let (reply, fd) = control.handle(&request);
     let fds: Vec<_> = fd.iter().map(AsFd::as_fd).collect();
     match client.send(&reply, &fds) {
         Ok(()) => true,

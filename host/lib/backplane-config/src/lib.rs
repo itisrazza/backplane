@@ -5,8 +5,9 @@
 //! a `vm.toml` definition beside the VM's disks.
 
 use std::{
-    fs, io,
+    fmt, fs, io,
     path::{Path, PathBuf},
+    str::FromStr,
 };
 
 use serde::{Deserialize, Serialize};
@@ -216,6 +217,73 @@ impl Vm {
 pub struct Settings {
     /// The id of the VM started at boot.
     pub default_vm: String,
+    #[serde(default)]
+    pub usb: UsbSettings,
+}
+
+/// USB pass-through policy. The running primary VM gets every USB device
+/// except hubs, keyboards, mice, and the devices listed here.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsbSettings {
+    /// Devices the host keeps, such as a USB network adapter it relies on.
+    #[serde(default)]
+    pub keep: Vec<UsbId>,
+}
+
+/// A USB vendor and product id, written `vvvv:pppp` in hexadecimal as `lsusb`
+/// shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct UsbId {
+    pub vendor: u16,
+    pub product: u16,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{value:?} is not a USB id; write it as vvvv:pppp in hexadecimal")]
+pub struct InvalidUsbId {
+    value: String,
+}
+
+impl FromStr for UsbId {
+    type Err = InvalidUsbId;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let invalid = || InvalidUsbId {
+            value: value.to_owned(),
+        };
+        let parse = |part: &str| {
+            (part.len() == 4)
+                .then(|| u16::from_str_radix(part, 16).ok())
+                .flatten()
+        };
+        let (vendor, product) = value.split_once(':').ok_or_else(invalid)?;
+        Ok(Self {
+            vendor: parse(vendor).ok_or_else(invalid)?,
+            product: parse(product).ok_or_else(invalid)?,
+        })
+    }
+}
+
+impl TryFrom<String> for UsbId {
+    type Error = InvalidUsbId;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+
+impl From<UsbId> for String {
+    fn from(id: UsbId) -> Self {
+        id.to_string()
+    }
+}
+
+impl fmt::Display for UsbId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:04x}:{:04x}", self.vendor, self.product)
+    }
 }
 
 impl Settings {

@@ -150,6 +150,15 @@ impl RunningVm {
         }
     }
 
+    /// The port paths of the USB devices passed through to the guest.
+    pub fn list_usb(&mut self) -> Result<Vec<String>, Error> {
+        let received = self.send(Request::ListUsb)?;
+        match received.message {
+            Reply::Usb { devices } => Ok(devices),
+            reply => Err(self.unexpected(Request::ListUsb, reply)),
+        }
+    }
+
     pub fn open_display(&mut self) -> Result<OwnedFd, Error> {
         let received = self.send(Request::OpenDisplay)?;
         match (received.message, received.fds.into_iter().next()) {

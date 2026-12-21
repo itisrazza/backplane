@@ -27,9 +27,12 @@ A small program running inside a [primary VM](architecture.md#vm-classes), conne
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
-- The running [primary VM](architecture.md#vm-classes) receives pass-through devices. A device can be redirected from it to a portable VM by hand.
-- `backplaned` decides which devices the primary VM gets, based on configured policy.
-- Keyboards and mice are never passed through. See [input](input.md#usb-keyboards-and-mice).
+- The running [primary VM](architecture.md#vm-classes) receives every USB device, as a native install would, apart from:
+  - hubs;
+  - keyboards and mice, which are never passed through (see [input](input.md#usb-keyboards-and-mice));
+  - devices the host keeps, listed by vendor and product id in the host settings, such as a USB network adapter the host relies on.
+- `backplaned` watches devices come and go, and attaches each one when it is plugged in or when the primary VM starts.
+- A device can be redirected by hand from the primary VM to a running portable VM. It goes back to the primary VM when the portable VM shuts down, and redirection is forgotten when the device is unplugged. Until the [management VM](management-vm.md) exists, `backplanectl` does this from a shell on the host.
 - Bluetooth controllers on laptops are usually USB devices, so a whole controller can be passed to one guest. Only one owner at a time: a guest or the host.
 
 ## Serial

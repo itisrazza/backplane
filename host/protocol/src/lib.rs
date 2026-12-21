@@ -2,6 +2,7 @@
 //! them over Unix sockets.
 
 mod connection;
+pub mod control;
 pub mod display;
 pub mod vm;
 
@@ -22,6 +23,13 @@ pub fn runtime_dir() -> Option<PathBuf> {
 #[must_use]
 pub fn vm_socket(runtime_dir: &Path, id: &str) -> PathBuf {
     runtime_dir.join("vm").join(format!("{id}.sock"))
+}
+
+/// The socket `backplaned` listens on for `backplanectl`, inside
+/// `runtime_dir`.
+#[must_use]
+pub fn control_socket(runtime_dir: &Path) -> PathBuf {
+    runtime_dir.join("control.sock")
 }
 
 /// The socket `backplaned` listens on for `displayd`, inside `runtime_dir`.

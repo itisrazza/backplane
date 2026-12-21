@@ -89,6 +89,20 @@ struct AddClient<'a> {
     fdname: &'a str,
 }
 
+#[derive(Serialize)]
+struct UsbHostAdd<'a> {
+    driver: &'static str,
+    id: &'a str,
+    bus: &'a str,
+    hostbus: u8,
+    hostaddr: u8,
+}
+
+#[derive(Serialize)]
+struct DeviceDel<'a> {
+    id: &'a str,
+}
+
 /// A minimal synchronous QMP client.
 pub struct Qmp {
     reader: BufReader<UnixStream>,
@@ -128,6 +142,41 @@ impl Qmp {
                 fdname: FD_NAME,
             }),
         )
+    }
+
+    /// Passes the host USB device at `hostbus`/`hostaddr` through to the
+    /// guest's USB `bus`, as the device `id`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command, as it does
+    /// when it cannot open the device.
+    pub fn add_usb_host(
+        &mut self,
+        id: &str,
+        bus: &str,
+        hostbus: u8,
+        hostaddr: u8,
+    ) -> Result<(), Error> {
+        self.execute(
+            "device_add",
+            Some(UsbHostAdd {
+                driver: "usb-host",
+                id,
+                bus,
+                hostbus,
+                hostaddr,
+            }),
+        )
+    }
+
+    /// Removes the device `id` from the guest.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or QEMU rejects the command.
+    pub fn device_del(&mut self, id: &str) -> Result<(), Error> {
+        self.execute("device_del", Some(DeviceDel { id }))
     }
 
     /// Presses the guest's ACPI power button.

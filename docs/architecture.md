@@ -88,6 +88,7 @@ When the foreground VM shuts down, the primary VM is shown if it is running, oth
 | displayd ↔ QEMU | D-Bus display (peer-to-peer) | Scanouts, damage, keyboard and pointer input |
 | displayd ↔ backplaned | Local socket | VM list, foreground changes, menu actions |
 | Management VM ↔ backplaned | virtio-vsock | Configuration API |
+| backplanectl ↔ backplaned | Local socket | Stand-in for the configuration API until the management VM exists |
 
 The local sockets carry [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services. File descriptors, such as a guest's display connection, are passed alongside them.
 

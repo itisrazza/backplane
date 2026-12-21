@@ -1,5 +1,6 @@
 mod rules;
 mod state;
+mod usb;
 mod vm;
 
 use std::{
@@ -15,7 +16,10 @@ use clap::Parser;
 use rustix::io::Errno;
 use tracing::{error, info, warn};
 
-use crate::{state::State, vm::RunningVm};
+use crate::{
+    state::{Sockets, State},
+    vm::RunningVm,
+};
 
 /// Backplane's main service: starts VMs and tells displayd what to show.
 #[derive(Parser)]
@@ -44,6 +48,8 @@ enum Error {
     Service(#[from] backplane_service::Error),
     #[error(transparent)]
     Vm(#[from] vm::Error),
+    #[error(transparent)]
+    Usb(#[from] usb::Error),
     #[error("failed to record that Backplane has started, in {path}")]
     Marker {
         path: PathBuf,
@@ -85,16 +91,36 @@ fn run(args: &Args) -> Result<(), Error> {
     }
 
     let runtime = protocol::runtime_dir().ok_or(Error::NoRuntimeDir)?;
-    let socket = protocol::backplaned_socket(&runtime);
-    let listener = backplane_service::listen(&socket)?;
-    info!(socket = %socket.display(), "listening for displayd");
+    let sockets = listen(&runtime)?;
+    let usb = usb::Watcher::open()?;
 
     let running = reconnect(&vms, &runtime);
-    let mut state = State::new(&runtime, vms, running, args.power_off_when_idle);
+    let mut state = State::new(
+        &runtime,
+        vms,
+        running,
+        settings.usb.keep,
+        usb,
+        args.power_off_when_idle,
+    );
     state.start_boot_vms_once(&settings.default_vm)?;
+    state.serve(&sockets)
+}
 
-    let signals = backplane_service::signal_pipe().map_err(Error::Signals)?;
-    state.serve(&signals, &listener)
+fn listen(runtime: &Path) -> Result<Sockets, Error> {
+    let displays = protocol::backplaned_socket(runtime);
+    let controls = protocol::control_socket(runtime);
+    let sockets = Sockets {
+        signals: backplane_service::signal_pipe().map_err(Error::Signals)?,
+        displays: backplane_service::listen(&displays)?,
+        controls: backplane_service::listen(&controls)?,
+    };
+    info!(
+        displays = %displays.display(),
+        controls = %controls.display(),
+        "listening"
+    );
+    Ok(sockets)
 }
 
 /// Loads every VM. A VM whose definition is broken is reported and left out.

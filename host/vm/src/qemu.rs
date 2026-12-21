@@ -8,6 +8,10 @@ use backplane_config::{
     Audio, AudioModel, Definition, Disk, DiskInterface, Display, Machine, Network, NicModel, Rtc,
 };
 
+/// The guest's USB 2 bus, where passed-through devices go. Full and low speed
+/// devices on it are served by its USB 1 companion controllers.
+pub const USB_BUS: &str = "ehci.0";
+
 pub fn program(machine: Machine) -> &'static str {
     match machine {
         Machine::Pc => "qemu-system-i386",
@@ -23,7 +27,7 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         display(definition.display),
         strings(&["-display", "dbus,p2p=yes"]),
         vec![os("-qmp"), qmp_server(qmp)],
-        strings(&["-usb", "-device", "usb-tablet"]),
+        usb(),
         strings(&["-rtc", rtc(definition.rtc)]),
         definition.disks.iter().flat_map(disk).collect(),
         network(definition.network.as_ref()),
@@ -82,6 +86,23 @@ fn qmp_server(path: &Path) -> OsString {
         OsStr::new("unix:"),
         &escape(path.as_os_str()),
         OsStr::new(",server=on,wait=off"),
+    ])
+}
+
+/// EHCI with UHCI companions in one PCI slot, as on ICH9. XP has no xHCI
+/// driver, and its USB 2 driver needs the companions for USB 1 devices.
+fn usb() -> Vec<OsString> {
+    strings(&[
+        "-device",
+        "ich9-usb-ehci1,id=ehci,addr=1d.7,multifunction=on",
+        "-device",
+        "ich9-usb-uhci1,masterbus=ehci.0,firstport=0,addr=1d.0,multifunction=on",
+        "-device",
+        "ich9-usb-uhci2,masterbus=ehci.0,firstport=2,addr=1d.1,multifunction=on",
+        "-device",
+        "ich9-usb-uhci3,masterbus=ehci.0,firstport=4,addr=1d.2,multifunction=on",
+        "-device",
+        "usb-tablet,bus=ehci.0",
     ])
 }
 

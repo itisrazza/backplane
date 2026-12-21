@@ -130,6 +130,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "backplanectl"
+version = "0.1.0"
+dependencies = [
+ "backplane-protocol",
+ "backplane-service",
+ "clap",
+ "thiserror",
+]
+
+[[package]]
 name = "backplaned"
 version = "0.1.0"
 dependencies = [
@@ -140,6 +150,7 @@ dependencies = [
  "rustix",
  "thiserror",
  "tracing",
+ "udev",
 ]
 
 [[package]]

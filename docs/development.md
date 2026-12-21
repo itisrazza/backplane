@@ -5,6 +5,7 @@
 | Path | Contents |
 |---|---|
 | `docs/` | Design documents |
+| `host/backplanectl/` | Command-line stand-in for the management VM |
 | `host/backplaned/` | Main service |
 | `host/displayd/` | Compositor |
 | `host/lib/backplane-config/` | VM definitions, shared by the host services |
@@ -56,6 +57,28 @@ The services run as systemd user units of your user, so they share `~/vm` and `$
 `displayd` keeps the splash up until it reaches `backplaned` and the guest draws its first frame. `backplaned` and `displayd` can each be restarted while the VMs keep running; they reconnect. `backplaned` starts the boot VMs only once: it leaves `backplaned.started` in `$XDG_RUNTIME_DIR/backplane` and removes it once every VM has shut down, so the next start counts as a fresh boot. Stopping `backplane-vm@<id>.service` presses the guest's power button, and kills QEMU if the guest has not shut down within two minutes.
 
 To run a VM without systemd, use `just vm ~/vm/<id>`.
+
+### USB pass-through
+
+QEMU runs as your user, so it needs read and write access to the device nodes under `/dev/bus/usb`, which udev normally gives to root alone. On NixOS, a rule such as this gives them to a group your user is in:
+
+```nix
+services.udev.extraRules = ''
+  SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", GROUP="backplane", MODE="0660"
+'';
+users.groups.backplane.members = [ "your-user" ];
+```
+
+A device QEMU cannot open stays on the host, and `backplaned` logs why.
+
+To keep a device on the host, list it in `~/backplane.toml`:
+
+```toml
+[usb]
+keep = ["8087:0a2b"]
+```
+
+`target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running portable VM, and `backplanectl usb return <port>` gives it back to the primary VM.
 
 ## Staying in control
 
