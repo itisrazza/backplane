@@ -85,6 +85,22 @@ keep = ["8087:0a2b"]
 
 `os/bp-manager` builds the [management VM](management-vm.md)'s kernel and initramfs with Nix. `just manager-run` builds them into `target/bp-manager` and boots them in QEMU. It does not use KVM, so it also runs in WSL, slowly; pass `-enable-kvm` on the laptop. Kernel messages and the UI's log go to the terminal through the serial console.
 
+To run it under Backplane, copy `bzImage` and `initrd` to the laptop and give it a VM directory:
+
+```toml
+name = "Backplane Setup"
+class = "management"
+memory = 512
+machine = "q35"
+display = "virtio_gpu"
+
+[kernel]
+image = "bzImage"
+initrd = "initrd"
+```
+
+It then appears under **Switch to…** in the interrupt menu.
+
 The kernel is `tinyconfig` with the options in `os/bp-manager/kernel.config`, all built in. The build fails if one of them does not make it into the final configuration, as happens when its dependencies are missing.
 
 ## Staying in control

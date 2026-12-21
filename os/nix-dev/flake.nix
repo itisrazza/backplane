@@ -24,6 +24,8 @@
           just
           libdrm
           libinput
+          libxkbcommon
+          fontconfig
           systemdLibs
           qemu
         ];

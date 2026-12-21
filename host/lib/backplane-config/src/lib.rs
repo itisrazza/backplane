@@ -68,9 +68,11 @@ pub enum Class {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Machine {
-    /// i440FX with PIIX.
+    /// i440FX with PIIX, 32-bit.
     #[default]
     Pc,
+    /// Q35 with ICH9, 64-bit.
+    Q35,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -80,6 +82,7 @@ pub enum Display {
     Std,
     Cirrus,
     Bochs,
+    VirtioGpu,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -104,6 +107,17 @@ pub struct Disk {
     pub path: PathBuf,
     #[serde(default)]
     pub interface: DiskInterface,
+}
+
+/// A Linux kernel that QEMU boots directly, without firmware loading it from
+/// a disk.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Kernel {
+    /// Relative paths are resolved against the VM's directory when loaded.
+    pub image: PathBuf,
+    pub initrd: Option<PathBuf>,
+    pub command_line: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -153,6 +167,7 @@ pub struct Definition {
     pub rtc: Rtc,
     #[serde(default)]
     pub disks: Vec<Disk>,
+    pub kernel: Option<Kernel>,
     pub network: Option<Network>,
     pub audio: Option<Audio>,
     /// Passed to QEMU as they are, after everything Backplane generates.
@@ -200,11 +215,17 @@ impl Vm {
                 ..disk
             })
             .collect();
+        let kernel = definition.kernel.map(|kernel| Kernel {
+            image: dir.join(kernel.image),
+            initrd: kernel.initrd.map(|initrd| dir.join(initrd)),
+            ..kernel
+        });
         Ok(Self {
             id,
             dir: dir.to_owned(),
             definition: Definition {
                 disks,
+                kernel,
                 ..definition
             },
         })

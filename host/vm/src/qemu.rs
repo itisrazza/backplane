@@ -5,7 +5,8 @@ use std::{
 };
 
 use backplane_config::{
-    Audio, AudioModel, Definition, Disk, DiskInterface, Display, Machine, Network, NicModel, Rtc,
+    Audio, AudioModel, Definition, Disk, DiskInterface, Display, Kernel, Machine, Network,
+    NicModel, Rtc,
 };
 
 /// The guest's USB 2 bus, where passed-through devices go. Full and low speed
@@ -15,6 +16,7 @@ pub const USB_BUS: &str = "ehci.0";
 pub fn program(machine: Machine) -> &'static str {
     match machine {
         Machine::Pc => "qemu-system-i386",
+        Machine::Q35 => "qemu-system-x86_64",
     }
 }
 
@@ -30,6 +32,7 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         usb(),
         strings(&["-rtc", rtc(definition.rtc)]),
         definition.disks.iter().flat_map(disk).collect(),
+        definition.kernel.as_ref().map(kernel).unwrap_or_default(),
         network(definition.network.as_ref()),
         definition.audio.as_ref().map(audio).unwrap_or_default(),
         definition.extra_args.iter().map(OsString::from).collect(),
@@ -70,6 +73,7 @@ fn joined(parts: &[&OsStr]) -> OsString {
 fn machine(machine: Machine) -> &'static str {
     match machine {
         Machine::Pc => "pc",
+        Machine::Q35 => "q35",
     }
 }
 
@@ -78,6 +82,7 @@ fn display(display: Display) -> Vec<OsString> {
         Display::Std => strings(&["-vga", "std"]),
         Display::Cirrus => strings(&["-vga", "cirrus"]),
         Display::Bochs => strings(&["-vga", "none", "-device", "bochs-display"]),
+        Display::VirtioGpu => strings(&["-vga", "none", "-device", "virtio-gpu-pci"]),
     }
 }
 
@@ -125,6 +130,23 @@ fn disk(disk: &Disk) -> Vec<OsString> {
             OsStr::new(interface),
         ]),
     ]
+}
+
+/// QEMU takes these options' values whole, so commas are not escaped.
+fn kernel(kernel: &Kernel) -> Vec<OsString> {
+    let initrd = kernel
+        .initrd
+        .iter()
+        .flat_map(|initrd| [os("-initrd"), initrd.clone().into_os_string()]);
+    let command_line = kernel
+        .command_line
+        .iter()
+        .flat_map(|command_line| [os("-append"), OsString::from(command_line)]);
+    [os("-kernel"), kernel.image.clone().into_os_string()]
+        .into_iter()
+        .chain(initrd)
+        .chain(command_line)
+        .collect()
 }
 
 fn network(network: Option<&Network>) -> Vec<OsString> {

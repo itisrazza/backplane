@@ -77,6 +77,7 @@ mod tests {
                 display: backplane_config::Display::default(),
                 rtc: backplane_config::Rtc::default(),
                 disks: Vec::new(),
+                kernel: None,
                 network: None,
                 audio: None,
                 extra_args: Vec::new(),
