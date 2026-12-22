@@ -1,13 +1,32 @@
-//! Requests from `backplanectl` to `backplaned`, and its replies. Each request
-//! gets exactly one reply.
+//! The control API: requests to `backplaned`, its replies, and the updates it
+//! pushes. The management VM speaks it over vsock, and `backplanectl` over the
+//! control socket.
 //!
-//! This stands in for the management VM's control API until that exists.
+//! Each request gets exactly one reply, in order. After
+//! [`Request::Subscribe`], updates arrive between replies whenever what they
+//! describe changes, so a client reads [`Message`]s and tells the two apart.
 
-pub use backplane_config::UsbId;
+pub use backplane_config::{Class, UsbId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Request {
+    /// Send updates from now on, starting with the current state.
+    Subscribe,
+    /// List every VM and its state.
+    ListVms,
+    /// Start a VM without showing it. Starting a primary VM shuts down the
+    /// running one first; the new one is then shown once it starts.
+    Start { vm: String },
+    /// Make a VM foreground, starting it if needed, as the interrupt menu's
+    /// **Switch to…** does.
+    SwitchTo { vm: String },
+    /// Press the guest's ACPI power button.
+    ShutDown { vm: String },
+    /// Stop the guest immediately.
+    PowerOff { vm: String },
+    /// Hard reset the guest.
+    Reset { vm: String },
     /// List the host's USB devices and where each one is.
     ListUsb,
     /// Move a USB device, by its port path, to a running portable VM.
@@ -16,11 +35,36 @@ pub enum Request {
     Return { device: String },
 }
 
+/// Anything `backplaned` sends a client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Message {
+    Reply(Reply),
+    Update(Update),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reply {
     Done,
+    Vms { vms: Vec<VmStatus> },
     Usb { devices: Vec<UsbEntry> },
     Failed { reason: String },
+}
+
+/// What changed, for a subscribed client. Each carries the whole new state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Update {
+    Vms { vms: Vec<VmStatus> },
+    Usb { devices: Vec<UsbEntry> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VmStatus {
+    pub id: String,
+    pub name: String,
+    pub class: Class,
+    pub running: bool,
+    /// The VM that starts when the machine does.
+    pub default: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

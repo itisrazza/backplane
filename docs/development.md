@@ -5,7 +5,7 @@
 | Path | Contents |
 |---|---|
 | `docs/` | Design documents |
-| `host/backplanectl/` | Command-line stand-in for the management VM |
+| `host/backplanectl/` | Command-line client of the control API the management VM uses |
 | `host/backplaned/` | Main service |
 | `host/displayd/` | Compositor |
 | `host/lib/backplane-config/` | VM definitions, shared by the host services |
@@ -81,6 +81,8 @@ keep = ["8087:0a2b"]
 
 `target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running portable VM, and `backplanectl usb return <port>` gives it back to the primary VM.
 
+`backplanectl` speaks the same [control API](management-vm.md#control-api) as the management VM, over the control socket. `backplanectl vm` lists the VMs, and its subcommands start, show and power them. `backplanectl watch` prints the updates the management VM would get, as they happen.
+
 ## Running the management VM
 
 `os/bp-manager` builds the [management VM](management-vm.md)'s kernel and initramfs with Nix. `just manager-run` builds them into `target/bp-manager` and boots them in QEMU. It does not use KVM, so it also runs in WSL, slowly; pass `-enable-kvm` on the laptop. Kernel messages and the UI's log go to the terminal through the serial console.
@@ -99,7 +101,7 @@ image = "bzImage"
 initrd = "initrd"
 ```
 
-It then appears under **Switch to…** in the interrupt menu.
+It then appears under **Switch to…** in the interrupt menu, and its Environments page shows `backplaned`'s VMs over vsock. QEMU needs access to `/dev/vhost-vsock` for that, which usually means membership of the `kvm` group. `just manager-run` leaves vsock out, so it runs anywhere; add `-device vhost-vsock-pci,guest-cid=3` to connect it to a `backplaned` on the same machine. WSL has `/dev/vhost-vsock` too, behind the same group.
 
 The UI can also be looked at without a VM: `cargo run -p backplane-manager --example screenshot -- out.png [scene [width height]]` renders it with sample data to a PNG; scenes are named after the design canvas's artboards, and `--list` prints them. The design it follows is laid out for 800×600 and stretches to larger screens. `manager/scripts/make-fonts.sh` regenerates its Nunito Sans fonts from the upstream variable font.
 

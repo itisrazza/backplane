@@ -35,6 +35,10 @@ The management VM talks to `backplaned` over virtio-vsock. The API is small and 
 
 There is no generic command execution and no file access. Anything the UI needs gets a specific operation in the API.
 
+`vm` gives the management VM vsock address (CID) 3, and `backplaned` listens on port 7300, refusing connections from any other address. The messages are defined in `host/protocol/src/control.rs`. Each request gets one reply, in order. A client that subscribes also gets updates between replies, each carrying the whole new state of what changed, so the UI never polls.
+
+So far the API lists VMs and USB devices, starts, shows and powers VMs, and redirects USB devices. The Environments page is live; the other pages still show sample data.
+
 ## Outside access for portable VMs
 
 [Portable VMs](architecture.md#vm-classes) have only the devices redirected to them by hand, and no direct path to the host's network. Their access to the outside world goes through the management VM. What that covers, and how it fits with keeping the management VM light, is an [open question](roadmap.md#open-questions).

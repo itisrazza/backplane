@@ -1,10 +1,11 @@
-//! Messages between Backplane's host services, and the framing that carries
-//! them over Unix sockets.
+//! Messages between Backplane's host services and the management VM, and the
+//! framing that carries them over Unix and vsock sockets.
 
 mod connection;
 pub mod control;
 pub mod display;
 pub mod vm;
+pub mod vsock;
 
 use std::{
     env,
@@ -25,8 +26,8 @@ pub fn vm_socket(runtime_dir: &Path, id: &str) -> PathBuf {
     runtime_dir.join("vm").join(format!("{id}.sock"))
 }
 
-/// The socket `backplaned` listens on for `backplanectl`, inside
-/// `runtime_dir`.
+/// The socket `backplaned` serves the control API on for `backplanectl`,
+/// inside `runtime_dir`.
 #[must_use]
 pub fn control_socket(runtime_dir: &Path) -> PathBuf {
     runtime_dir.join("control.sock")

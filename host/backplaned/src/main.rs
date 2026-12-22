@@ -58,7 +58,13 @@ enum Error {
     },
     #[error("failed to set up signal handling")]
     Signals(#[source] io::Error),
-    #[error("failed to accept a displayd connection")]
+    #[error("failed to listen on vsock port {port} for the management VM")]
+    Vsock {
+        port: u32,
+        #[source]
+        source: io::Error,
+    },
+    #[error("failed to accept a connection")]
     Accept(#[source] io::Error),
     #[error("failed to poll for events")]
     Poll(#[source] Errno),
@@ -98,26 +104,31 @@ fn run(args: &Args) -> Result<(), Error> {
     let mut state = State::new(
         &runtime,
         vms,
+        settings.default_vm.clone(),
         running,
         settings.usb.keep,
         usb,
         args.power_off_when_idle,
     );
-    state.start_boot_vms_once(&settings.default_vm)?;
+    state.start_boot_vms_once()?;
     state.serve(&sockets)
 }
 
 fn listen(runtime: &Path) -> Result<Sockets, Error> {
     let displays = protocol::backplaned_socket(runtime);
     let controls = protocol::control_socket(runtime);
+    let port = protocol::vsock::CONTROL_PORT;
     let sockets = Sockets {
         signals: backplane_service::signal_pipe().map_err(Error::Signals)?,
         displays: backplane_service::listen(&displays)?,
         controls: backplane_service::listen(&controls)?,
+        managers: protocol::vsock::listen_on(port)
+            .map_err(|source| Error::Vsock { port, source })?,
     };
     info!(
         displays = %displays.display(),
         controls = %controls.display(),
+        vsock_port = port,
         "listening"
     );
     Ok(sockets)

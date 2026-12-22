@@ -172,6 +172,7 @@ impl State {
         for (port, owner) in moves {
             self.move_usb(&port, owner);
         }
+        self.publish_usb();
     }
 
     fn move_usb(&mut self, port: &str, owner: Option<String>) {

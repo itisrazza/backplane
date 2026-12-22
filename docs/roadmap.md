@@ -37,6 +37,7 @@
 - vsock control API.
 - Outside access for portable VMs.
 - The image boots in QEMU and shows the Slint UI. Under KVM on the test laptop, the UI is up 1.4 s after QEMU starts, firmware included.
+- The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments page shows live VMs and starts, shows and powers them. It has not yet been tried over vsock on the laptop.
 - Follow-ups:
   - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
   - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.

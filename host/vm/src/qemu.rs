@@ -5,9 +5,10 @@ use std::{
 };
 
 use backplane_config::{
-    Audio, AudioModel, Definition, Disk, DiskInterface, Display, Kernel, Machine, Network,
+    Audio, AudioModel, Class, Definition, Disk, DiskInterface, Display, Kernel, Machine, Network,
     NicModel, Rtc,
 };
+use backplane_protocol::vsock::MANAGER_CID;
 
 /// The guest's USB 2 bus, where passed-through devices go. Full and low speed
 /// devices on it are served by its USB 1 companion controllers.
@@ -35,6 +36,7 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         definition.kernel.as_ref().map(kernel).unwrap_or_default(),
         network(definition.network.as_ref()),
         definition.audio.as_ref().map(audio).unwrap_or_default(),
+        vsock(definition.class),
         definition.extra_args.iter().map(OsString::from).collect(),
     ]
     .concat()
@@ -111,6 +113,18 @@ fn usb() -> Vec<OsString> {
     ])
 }
 
+/// The management VM reaches `backplaned`'s control API over vsock. No other
+/// VM gets a vsock device.
+fn vsock(class: Class) -> Vec<OsString> {
+    match class {
+        Class::Management => vec![
+            os("-device"),
+            OsString::from(format!("vhost-vsock-pci,guest-cid={MANAGER_CID}")),
+        ],
+        Class::Primary | Class::Portable => Vec::new(),
+    }
+}
+
 fn rtc(rtc: Rtc) -> &'static str {
     match rtc {
         Rtc::Localtime => "base=localtime",
@@ -169,4 +183,26 @@ fn audio(audio: &Audio) -> Vec<OsString> {
         AudioModel::Ac97 => "AC97,audiodev=snd",
     };
     strings(&["-audiodev", "none,id=snd", "-device", device])
+}
+
+#[cfg(test)]
+mod tests {
+    use backplane_config::Class;
+
+    use super::vsock;
+
+    #[test]
+    fn only_the_management_vm_gets_vsock() {
+        let cases = [
+            (
+                Class::Management,
+                vec!["-device", "vhost-vsock-pci,guest-cid=3"],
+            ),
+            (Class::Primary, vec![]),
+            (Class::Portable, vec![]),
+        ];
+        for (class, expected) in cases {
+            assert_eq!(vsock(class), expected, "{class:?}");
+        }
+    }
 }

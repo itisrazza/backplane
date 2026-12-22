@@ -1,15 +1,15 @@
 use std::{
-    io::{self, IoSlice, IoSliceMut, Read, Write},
+    io::{self, IoSlice, IoSliceMut},
     mem::MaybeUninit,
-    os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
-        unix::net::UnixStream,
-    },
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
 };
 
-use rustix::net::{
-    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
-    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
+use rustix::{
+    io::{Errno, read},
+    net::{
+        RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
+        SendAncillaryMessage, SendFlags, recvmsg, send, sendmsg,
+    },
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -44,19 +44,34 @@ pub struct Received<T> {
     pub fds: Vec<OwnedFd>,
 }
 
-/// A Unix stream carrying length-prefixed postcard messages, each optionally
-/// with file descriptors attached.
+/// A stream socket carrying length-prefixed postcard messages. Over a Unix
+/// socket each message can carry file descriptors; over vsock none can.
 ///
 /// Reads block until a whole message has arrived, so poll the connection for
 /// readability before calling [`Connection::receive`].
 pub struct Connection {
-    stream: UnixStream,
+    stream: OwnedFd,
 }
 
 impl Connection {
+    /// Takes over a connected stream socket, which must block.
     #[must_use]
-    pub fn new(stream: UnixStream) -> Self {
-        Self { stream }
+    pub fn new(stream: impl Into<OwnedFd>) -> Self {
+        Self {
+            stream: stream.into(),
+        }
+    }
+
+    /// A second handle on the same connection, so one thread can send while
+    /// another waits to receive.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the socket cannot be duplicated.
+    pub fn try_clone(&self) -> Result<Self, Error> {
+        Ok(Self {
+            stream: self.stream.try_clone()?,
+        })
     }
 
     /// Sends `message` with `fds` attached.
@@ -90,8 +105,7 @@ impl Connection {
             SendFlags::NOSIGNAL,
         )
         .map_err(io::Error::from)?;
-        self.stream.write_all(&frame[sent..])?;
-        Ok(())
+        self.write_all(&frame[sent..])
     }
 
     /// Receives the next message and any descriptors sent with it.
@@ -143,19 +157,84 @@ impl Connection {
         Ok((received.bytes, fds))
     }
 
-    fn read_exact(&mut self, buffer: &mut [u8]) -> Result<(), Error> {
-        self.stream.read_exact(buffer).map_err(|error| {
-            if error.kind() == io::ErrorKind::UnexpectedEof {
-                Error::Closed
-            } else {
-                Error::Io(error)
+    fn read_exact(&self, buffer: &mut [u8]) -> Result<(), Error> {
+        let mut filled = 0;
+        while filled < buffer.len() {
+            match read(&self.stream, &mut buffer[filled..]) {
+                Ok(0) => return Err(Error::Closed),
+                Ok(count) => filled += count,
+                Err(Errno::INTR) => {}
+                Err(errno) => return Err(Error::Io(errno.into())),
             }
-        })
+        }
+        Ok(())
+    }
+
+    fn write_all(&self, mut bytes: &[u8]) -> Result<(), Error> {
+        while !bytes.is_empty() {
+            match send(&self.stream, bytes, SendFlags::NOSIGNAL) {
+                Ok(count) => bytes = &bytes[count..],
+                Err(Errno::INTR) => {}
+                Err(errno) => return Err(Error::Io(errno.into())),
+            }
+        }
+        Ok(())
     }
 }
 
 impl AsFd for Connection {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.stream.as_fd()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixStream;
+
+    use super::{Connection, Error};
+    use crate::control::{Message, Reply, Request};
+
+    #[test]
+    fn messages_arrive_whole_and_in_order() {
+        let (left, right) = UnixStream::pair().expect("a socket pair");
+        let mut sender = Connection::new(left);
+        let mut receiver = Connection::new(right);
+        let messages = [
+            Message::Reply(Reply::Done),
+            Message::Reply(Reply::Failed {
+                reason: "x".repeat(100_000),
+            }),
+            Message::Reply(Reply::Vms { vms: Vec::new() }),
+        ];
+        for message in &messages {
+            sender.send(message, &[]).expect("send");
+        }
+        for message in messages {
+            let arrived = receiver.receive::<Message>().expect("receive");
+            assert_eq!(arrived.message, message);
+            assert!(arrived.fds.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_clone_sends_on_the_same_connection() {
+        let (left, right) = UnixStream::pair().expect("a socket pair");
+        let original = Connection::new(left);
+        let mut clone = original.try_clone().expect("clone");
+        let mut receiver = Connection::new(right);
+        clone.send(&Request::Subscribe, &[]).expect("send");
+        assert_eq!(
+            receiver.receive::<Request>().expect("receive").message,
+            Request::Subscribe
+        );
+    }
+
+    #[test]
+    fn a_closed_peer_is_reported_as_closed() {
+        let (left, right) = UnixStream::pair().expect("a socket pair");
+        drop(left);
+        let mut receiver = Connection::new(right);
+        assert!(matches!(receiver.receive::<Request>(), Err(Error::Closed)));
     }
 }

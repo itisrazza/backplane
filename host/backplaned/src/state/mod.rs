@@ -1,7 +1,7 @@
 use std::{
     fs, mem,
     os::{
-        fd::{AsFd, BorrowedFd},
+        fd::{AsFd, BorrowedFd, OwnedFd},
         unix::net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
@@ -31,32 +31,37 @@ use crate::{
     vm::RunningVm,
 };
 
-use self::usb::Tracked;
+use self::{control::Control, usb::Tracked};
 
 const SIGNALS: usize = 0;
 const DISPLAY_LISTENER: usize = 1;
 const CONTROL_LISTENER: usize = 2;
-const USB: usize = 3;
+const MANAGER_LISTENER: usize = 3;
+const USB: usize = 4;
 /// The running VMs come next, then the displayd connections, then the
-/// backplanectl ones.
-const VMS: usize = 4;
+/// control API ones.
+const VMS: usize = 5;
 
 /// The sockets `backplaned` serves.
 pub struct Sockets {
     pub signals: UnixStream,
     pub displays: UnixListener,
     pub controls: UnixListener,
+    /// The control API for the management VM, on vsock.
+    pub managers: OwnedFd,
 }
 
 pub struct State {
     runtime: PathBuf,
     vms: Vec<Vm>,
+    /// The VM that starts when the machine does.
+    default_vm: String,
     running: Vec<RunningVm>,
     foreground: Option<String>,
     /// A primary VM to start once the running one has shut down.
     queued: Option<String>,
     displays: Vec<Connection>,
-    controls: Vec<Connection>,
+    controls: Vec<Control>,
     /// USB devices the host keeps.
     keep: Vec<UsbId>,
     watcher: Watcher,
@@ -69,6 +74,7 @@ impl State {
     pub fn new(
         runtime: &Path,
         vms: Vec<Vm>,
+        default_vm: String,
         running: Vec<RunningVm>,
         keep: Vec<UsbId>,
         (watcher, devices): (Watcher, Vec<Device>),
@@ -77,6 +83,7 @@ impl State {
         let mut state = Self {
             runtime: runtime.to_owned(),
             vms,
+            default_vm,
             running,
             foreground: None,
             queued: None,
@@ -96,7 +103,9 @@ impl State {
     /// Starts the default VM and the portable VMs marked to autostart, and
     /// shows the default VM, unless they were started already. That happens
     /// when backplaned restarts while VMs are running.
-    pub fn start_boot_vms_once(&mut self, default: &str) -> Result<(), Error> {
+    pub fn start_boot_vms_once(&mut self) -> Result<(), Error> {
+        let default = self.default_vm.clone();
+        let default = default.as_str();
         let marker = self.marker();
         if marker.exists() {
             return Ok(());
@@ -127,7 +136,7 @@ impl State {
         self.runtime.join("backplaned.started")
     }
 
-    /// Serves displayd and backplanectl until a signal arrives. VMs keep
+    /// Serves displayd and the control API until a signal arrives. VMs keep
     /// running after backplaned exits; it reconnects to them when it starts
     /// again.
     pub fn serve(&mut self, sockets: &Sockets) -> Result<(), Error> {
@@ -172,8 +181,14 @@ impl State {
                 let accepted =
                     backplane_service::accept_all(&sockets.controls).map_err(Error::Accept)?;
                 info!(count = accepted.len(), "backplanectl connected");
-                self.controls
-                    .extend(accepted.into_iter().map(Connection::new));
+                self.controls.extend(
+                    accepted
+                        .into_iter()
+                        .map(|stream| Control::new(stream.into())),
+                );
+            }
+            if is_readable(MANAGER_LISTENER) {
+                self.accept_managers(&sockets.managers)?;
             }
         }
     }
@@ -183,13 +198,14 @@ impl State {
             sockets.signals.as_fd(),
             sockets.displays.as_fd(),
             sockets.controls.as_fd(),
+            sockets.managers.as_fd(),
             self.watcher.as_fd(),
         ];
         let mut fds: Vec<PollFd> = fixed
             .into_iter()
             .chain(self.running.iter().map(AsFd::as_fd))
             .chain(self.displays.iter().map(AsFd::as_fd))
-            .chain(self.controls.iter().map(AsFd::as_fd))
+            .chain(self.controls.iter().map(Control::as_fd))
             .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
             .collect();
         match poll(&mut fds, None) {
@@ -355,7 +371,7 @@ impl State {
             Switch::Show => {}
             Switch::Start => {
                 self.start(id);
-                self.broadcast(Self::send_vms);
+                self.vms_changed();
             }
             Switch::Replace { running } => {
                 info!(
@@ -408,7 +424,7 @@ impl State {
             self.start(id);
         }
         self.reconcile_usb();
-        self.broadcast(Self::send_vms);
+        self.vms_changed();
 
         let next = queued
             .filter(|id| self.is_running(id))

@@ -1,11 +1,11 @@
-//! Asks `backplaned` to do things that will later be done from the management
-//! VM, such as redirecting USB devices.
+//! Speaks the control API to `backplaned` over its control socket: the same
+//! API the management VM uses over vsock.
 
 use std::{io, os::unix::net::UnixStream, path::PathBuf, process::ExitCode, time::Duration};
 
 use backplane_protocol::{
-    self as protocol, Connection,
-    control::{Assignment, Reply, Request, UsbEntry},
+    self as protocol, Connection, Received,
+    control::{Assignment, Message, Reply, Request, Update, UsbEntry, VmStatus},
 };
 use backplane_service::display_chain;
 use clap::{Parser, Subcommand};
@@ -28,11 +28,36 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// VMs and their state.
+    Vm {
+        #[command(subcommand)]
+        command: Option<VmCommand>,
+    },
     /// Host USB devices and where they are.
     Usb {
         #[command(subcommand)]
         command: Option<UsbCommand>,
     },
+    /// Print every update backplaned sends, as the management VM receives
+    /// them, until interrupted.
+    Watch,
+}
+
+#[derive(Subcommand)]
+enum VmCommand {
+    /// List every VM and whether it is running. The default.
+    List,
+    /// Start a VM without showing it. Starting a primary VM shuts down the
+    /// running one first.
+    Start { vm: String },
+    /// Show a VM, starting it if needed.
+    SwitchTo { vm: String },
+    /// Press the guest's power button.
+    ShutDown { vm: String },
+    /// Stop the guest immediately.
+    PowerOff { vm: String },
+    /// Hard reset the guest.
+    Reset { vm: String },
 }
 
 #[derive(Subcommand)]
@@ -71,6 +96,8 @@ enum Error {
     Refused { reason: String },
     #[error("backplaned answered {reply:?}, which does not fit the request")]
     UnexpectedReply { reply: Reply },
+    #[error("backplaned sent the update {update:?} without a subscription")]
+    UnexpectedUpdate { update: Update },
 }
 
 fn main() -> ExitCode {
@@ -92,13 +119,43 @@ fn run(args: &Args) -> Result<(), Error> {
         path: socket,
         source,
     })?;
-    stream
-        .set_read_timeout(Some(REPLY_TIMEOUT))
-        .map_err(Error::Configure)?;
+    // Updates come only when something changes, so watching waits for ever.
+    let timeout = (!matches!(args.command, Command::Watch)).then_some(REPLY_TIMEOUT);
+    stream.set_read_timeout(timeout).map_err(Error::Configure)?;
     let mut connection = Connection::new(stream);
 
-    let Command::Usb { command } = &args.command;
-    let request = match command.as_ref().unwrap_or(&UsbCommand::List) {
+    let request = match &args.command {
+        Command::Vm { command } => vm_request(command.as_ref().unwrap_or(&VmCommand::List)),
+        Command::Usb { command } => usb_request(command.as_ref().unwrap_or(&UsbCommand::List)),
+        Command::Watch => return watch(&mut connection),
+    };
+    connection.send(&request, &[])?;
+    match (&request, reply(&mut connection)?) {
+        (Request::ListVms, Reply::Vms { vms }) => print!("{}", vm_table(&vms)),
+        (Request::ListUsb, Reply::Usb { devices }) => print!("{}", usb_table(&devices)),
+        (Request::ListVms | Request::ListUsb, reply)
+        | (_, reply @ (Reply::Vms { .. } | Reply::Usb { .. })) => {
+            return Err(Error::UnexpectedReply { reply });
+        }
+        (_, Reply::Done) => {}
+        (_, Reply::Failed { reason }) => return Err(Error::Refused { reason }),
+    }
+    Ok(())
+}
+
+fn vm_request(command: &VmCommand) -> Request {
+    match command {
+        VmCommand::List => Request::ListVms,
+        VmCommand::Start { vm } => Request::Start { vm: vm.clone() },
+        VmCommand::SwitchTo { vm } => Request::SwitchTo { vm: vm.clone() },
+        VmCommand::ShutDown { vm } => Request::ShutDown { vm: vm.clone() },
+        VmCommand::PowerOff { vm } => Request::PowerOff { vm: vm.clone() },
+        VmCommand::Reset { vm } => Request::Reset { vm: vm.clone() },
+    }
+}
+
+fn usb_request(command: &UsbCommand) -> Request {
+    match command {
         UsbCommand::List => Request::ListUsb,
         UsbCommand::Redirect { device, vm } => Request::Redirect {
             device: device.clone(),
@@ -107,25 +164,71 @@ fn run(args: &Args) -> Result<(), Error> {
         UsbCommand::Return { device } => Request::Return {
             device: device.clone(),
         },
-    };
-    let is_list = request == Request::ListUsb;
-    connection.send(&request, &[])?;
-    match connection.receive::<Reply>()?.message {
-        Reply::Usb { devices } if is_list => {
-            print!("{}", usb_table(&devices));
-            Ok(())
-        }
-        Reply::Done if !is_list => Ok(()),
-        Reply::Failed { reason } => Err(Error::Refused { reason }),
-        reply => Err(Error::UnexpectedReply { reply }),
     }
 }
 
+/// Reads the reply to the request just sent. Updates come only after
+/// subscribing, so anything else is out of place.
+fn reply(connection: &mut Connection) -> Result<Reply, Error> {
+    match connection.receive::<Message>()?.message {
+        Message::Reply(reply) => Ok(reply),
+        Message::Update(update) => Err(Error::UnexpectedUpdate { update }),
+    }
+}
+
+fn watch(connection: &mut Connection) -> Result<(), Error> {
+    connection.send(&Request::Subscribe, &[])?;
+    match reply(connection)? {
+        Reply::Done => {}
+        Reply::Failed { reason } => return Err(Error::Refused { reason }),
+        reply => return Err(Error::UnexpectedReply { reply }),
+    }
+    loop {
+        match connection.receive::<Message>() {
+            Ok(Received {
+                message: Message::Update(Update::Vms { vms }),
+                ..
+            }) => print!("{}", vm_table(&vms)),
+            Ok(Received {
+                message: Message::Update(Update::Usb { devices }),
+                ..
+            }) => print!("{}", usb_table(&devices)),
+            Ok(Received {
+                message: Message::Reply(reply),
+                ..
+            }) => return Err(Error::UnexpectedReply { reply }),
+            Err(error) => return Err(error.into()),
+        }
+        println!();
+    }
+}
+
+fn vm_table(vms: &[VmStatus]) -> String {
+    let rows: Vec<Vec<String>> = vms
+        .iter()
+        .map(|vm| {
+            let state = match (vm.running, vm.default) {
+                (true, true) => "running, default",
+                (true, false) => "running",
+                (false, true) => "stopped, default",
+                (false, false) => "stopped",
+            };
+            vec![
+                vm.id.clone(),
+                format!("{:?}", vm.class).to_lowercase(),
+                state.to_owned(),
+                vm.name.clone(),
+            ]
+        })
+        .collect();
+    table(&["ID", "CLASS", "STATE", "NAME"], &rows)
+}
+
 fn usb_table(devices: &[UsbEntry]) -> String {
-    let rows: Vec<[String; 4]> = devices
+    let rows: Vec<Vec<String>> = devices
         .iter()
         .map(|device| {
-            [
+            vec![
                 device.device.clone(),
                 device.id.to_string(),
                 location(device),
@@ -133,18 +236,23 @@ fn usb_table(devices: &[UsbEntry]) -> String {
             ]
         })
         .collect();
-    let header = ["PORT", "ID", "WHERE", "NAME"].map(str::to_owned);
+    table(&["PORT", "ID", "WHERE", "NAME"], &rows)
+}
+
+/// Lines up `rows` under `header`, in columns two spaces apart.
+fn table(header: &[&str], rows: &[Vec<String>]) -> String {
+    let header: Vec<String> = header.iter().map(|&title| title.to_owned()).collect();
     let widths: Vec<usize> = (0..header.len())
         .map(|column| {
             std::iter::once(&header)
-                .chain(&rows)
+                .chain(rows)
                 .map(|row| row[column].chars().count())
                 .max()
                 .unwrap_or(0)
         })
         .collect();
     let lines: Vec<String> = std::iter::once(&header)
-        .chain(&rows)
+        .chain(rows)
         .map(|row| {
             row.iter()
                 .zip(&widths)
