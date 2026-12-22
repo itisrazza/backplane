@@ -19,7 +19,7 @@ mod usb;
 use backplane_config::{UsbId, Vm};
 use backplane_protocol::{
     self as protocol, Connection,
-    display::{Action, Update, VmEntry},
+    display::{Action, Report, Update, VmEntry},
     vm::Request,
 };
 use backplane_service::display_chain;
@@ -350,10 +350,11 @@ impl State {
         keep_display(result)
     }
 
-    /// Reads the menu choices from the displayd connections that are
-    /// readable, dropping those that have gone.
+    /// Reads what the displayd connections that are readable report, dropping
+    /// those that have gone. Returns the menu choices, to perform once the VMs
+    /// have been checked.
     fn receive_actions(&mut self, readable: &[bool]) -> Vec<Action> {
-        let mut actions = Vec::new();
+        let mut reports = Vec::new();
         let mut index = 0;
         self.displays.retain_mut(|display| {
             let is_readable = readable.get(index).copied().unwrap_or(false);
@@ -361,9 +362,9 @@ impl State {
             if !is_readable {
                 return true;
             }
-            match display.receive::<Action>() {
+            match display.receive::<Report>() {
                 Ok(received) => {
-                    actions.push(received.message);
+                    reports.push(received.message);
                     true
                 }
                 Err(protocol::Error::Closed) => {
@@ -376,7 +377,16 @@ impl State {
                 }
             }
         });
-        actions
+        reports
+            .into_iter()
+            .filter_map(|report| match report {
+                Report::Action(action) => Some(action),
+                Report::Screens { outputs } => {
+                    self.set_screens(outputs);
+                    None
+                }
+            })
+            .collect()
     }
 
     fn perform(&mut self, action: Action) {

@@ -9,8 +9,12 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use backplane_protocol::control::system::{
-    self, Activity, Battery, BatteryStatus, Firmware, Information, Power, Storage, Virtualization,
+use backplane_protocol::{
+    control::system::{
+        self, Activity, Battery, BatteryStatus, Firmware, Information, Power, Storage,
+        Virtualization,
+    },
+    display::Output,
 };
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
 use tracing::warn;
@@ -37,6 +41,8 @@ pub(super) fn clear(manager: &Manager) {
     data.set_machine_model("".into());
     data.set_machine_info(model(Vec::new()));
     data.set_backplane_info(model(Vec::new()));
+    data.set_display_summary("".into());
+    data.set_screens(model(Vec::new()));
     data.set_cpu_meters(model(Vec::new()));
     data.set_memory_meters(model(Vec::new()));
     data.set_processes(model(Vec::new()));
@@ -72,6 +78,7 @@ pub(super) fn show(weak: &slint::Weak<Manager>, update: system::Update) {
         system::Update::Storage(storage) => show_storage(&manager, &storage),
         system::Update::Power(power) => show_power(&manager, &power),
         system::Update::Clock(clock) => show_clock(&manager, clock.utc_offset),
+        system::Update::Displays(outputs) => show_displays(&manager, &outputs),
     });
     if let Err(error) = shown {
         warn!(%error, "failed to show the system's state");
@@ -116,6 +123,63 @@ fn show_information(manager: &Manager, information: &Information) {
     data.set_machine_model(machine_model(information).into());
     data.set_machine_info(list_rows(machine_rows(information)));
     data.set_backplane_info(list_rows(backplane_rows(information)));
+}
+
+fn show_displays(manager: &Manager, outputs: &[Output]) {
+    let data = manager.global::<Data>();
+    data.set_display_summary(display_summary(outputs).into());
+    data.set_screens(list_rows(screen_rows(outputs)));
+}
+
+/// The screen Backplane draws on, as the Display page's subtitle.
+fn display_summary(outputs: &[Output]) -> String {
+    outputs.iter().find(|output| output.in_use).map_or_else(
+        || "No screen".to_owned(),
+        |output| match output.current {
+            Some(mode) => format!("{} · {}×{}", kind(output), mode.width, mode.height),
+            None => kind(output).to_owned(),
+        },
+    )
+}
+
+fn kind(output: &Output) -> &'static str {
+    if output.internal {
+        "Built-in panel"
+    } else {
+        "External screen"
+    }
+}
+
+/// A row per connector: its name, then what is on it.
+fn screen_rows(outputs: &[Output]) -> Vec<Row> {
+    outputs
+        .iter()
+        .map(|output| (0, vec![output.name.clone(), screen_description(output)]))
+        .collect()
+}
+
+fn screen_description(output: &Output) -> String {
+    if !output.connected {
+        return "Nothing connected".to_owned();
+    }
+    let mode = output
+        .current
+        .or_else(|| output.modes.iter().find(|mode| mode.preferred).copied())
+        .map(|mode| format!("{}×{} at {} Hz", mode.width, mode.height, mode.refresh));
+    let size = output
+        .size_mm
+        .map(|(width, height)| format!("{width}×{height} mm"));
+    let use_ = if output.in_use { "in use" } else { "not used" };
+    [
+        Some(kind(output).to_owned()),
+        mode,
+        size,
+        Some(use_.to_owned()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 fn machine_model(information: &Information) -> String {
@@ -356,7 +420,74 @@ mod tests {
         Virtualization, VmStorage,
     };
 
-    use super::{Row, backplane_rows, battery_status, machine_model, machine_rows, storage_rows};
+    use backplane_protocol::display::{Mode, Output};
+
+    use super::{
+        Row, backplane_rows, battery_status, display_summary, machine_model, machine_rows,
+        screen_rows, storage_rows,
+    };
+
+    fn mode(width: u16, height: u16, preferred: bool) -> Mode {
+        Mode {
+            width,
+            height,
+            refresh: 60,
+            preferred,
+        }
+    }
+
+    fn panel() -> Output {
+        Output {
+            name: "eDP-1".to_owned(),
+            internal: true,
+            connected: true,
+            in_use: true,
+            size_mm: Some((309, 174)),
+            modes: vec![mode(1366, 768, true), mode(1024, 768, false)],
+            current: Some(mode(1366, 768, true)),
+        }
+    }
+
+    fn port(name: &str, connected: bool) -> Output {
+        Output {
+            name: name.to_owned(),
+            internal: false,
+            connected,
+            in_use: false,
+            size_mm: None,
+            modes: if connected {
+                vec![mode(1280, 1024, false), mode(1920, 1080, true)]
+            } else {
+                Vec::new()
+            },
+            current: None,
+        }
+    }
+
+    #[test]
+    fn displays() {
+        let outputs = [panel(), port("HDMI-A-1", true), port("DP-1", false)];
+        assert_eq!(display_summary(&outputs), "Built-in panel · 1366×768");
+        assert_eq!(display_summary(&outputs[1..]), "No screen");
+        let rows: Vec<Row> = vec![
+            (
+                0,
+                vec![
+                    "eDP-1".into(),
+                    "Built-in panel, 1366×768 at 60 Hz, 309×174 mm, in use".into(),
+                ],
+            ),
+            (
+                0,
+                vec![
+                    "HDMI-A-1".into(),
+                    "External screen, 1920×1080 at 60 Hz, not used".into(),
+                ],
+            ),
+            (0, vec!["DP-1".into(), "Nothing connected".into()]),
+        ];
+        assert_eq!(screen_rows(&outputs), rows);
+    }
 
     fn information(vendor: &str, model: &str) -> Information {
         Information {

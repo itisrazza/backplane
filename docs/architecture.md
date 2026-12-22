@@ -86,7 +86,7 @@ When the foreground VM shuts down, the primary VM is shown if it is running, oth
 | backplaned ↔ vm | Local socket | Lifecycle, device assignment, state reports |
 | vm ↔ QEMU | QMP | Lifecycle, device hot-plug, ACPI events |
 | displayd ↔ QEMU | D-Bus display (peer-to-peer) | Scanouts, damage, keyboard and pointer input |
-| displayd ↔ backplaned | Local socket | VM list, foreground changes, menu actions |
+| displayd ↔ backplaned | Local socket | Screens, VM list, foreground changes, menu actions |
 | Management VM ↔ backplaned | virtio-vsock | [Control API](management-vm.md#control-api) |
 | backplanectl ↔ backplaned | Local socket | The same control API, for development and scripting |
 

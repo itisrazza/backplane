@@ -269,6 +269,10 @@ export global Data {
     in-out property <string> machine-model;
     in-out property <[ListRow]> machine-info;
     in-out property <[ListRow]> backplane-info;
+    /// The screen Backplane draws on, then every display connector; label,
+    /// value.
+    in-out property <string> display-summary: "Built-in panel · 1366×768";
+    in-out property <[ListRow]> screens;
     in-out property <[Series]> storage-use;
     in-out property <string> storage-summary;
     in-out property <string> storage-free;

@@ -263,7 +263,12 @@ component DisplayPage inherits SettingsPage {
     in-out property <float> brightness: Data.brightness;
 
     title: "Display";
-    subtitle: "Built-in panel · 1366×768";
+    subtitle: Data.display-summary;
+
+    Properties {
+        title: "Screens";
+        rows: Data.screens;
+    }
 
     GroupBox {
         title: "Brightness";

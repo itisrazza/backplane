@@ -6,18 +6,21 @@ mod parse;
 mod power;
 
 use std::{
-    io, mem,
+    fs, io, mem,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
 use backplane_config::Class;
-use backplane_protocol::control::{
-    Reply, Update,
-    system::{self, Activity, Backplane, Clock, Information},
+use backplane_protocol::{
+    control::{
+        Reply, Update,
+        system::{self, Activity, Backplane, Clock, Information},
+    },
+    display::Output,
 };
 use backplane_service::display_chain;
-use tracing::warn;
+use tracing::{info, warn};
 
 use self::activity::Sampler;
 use super::State;
@@ -77,6 +80,8 @@ pub(super) struct System {
     activity: Option<(Instant, Box<Activity>)>,
     /// The latest of each kind of update but the activity, as sent.
     published: Vec<system::Update>,
+    /// The host's screens, as `displayd` last reported them.
+    screens: Vec<Output>,
 }
 
 impl Default for System {
@@ -89,6 +94,7 @@ impl Default for System {
             sampler: Sampler::default(),
             activity: None,
             published: Vec::new(),
+            screens: Vec::new(),
         }
     }
 }
@@ -113,11 +119,34 @@ impl State {
         } else {
             self.system.published.clone()
         };
+        let displays = system::Update::Displays(self.system.screens.clone());
         status
             .into_iter()
             .chain(activity)
+            .chain([displays])
             .map(Update::System)
             .collect()
+    }
+
+    /// Takes the screens `displayd` reports, keeping the size of the one it
+    /// draws on for `vm` and publishing them.
+    pub(super) fn set_screens(&mut self, screens: Vec<Output>) {
+        let file = backplane_protocol::screen_file(&self.runtime);
+        let written = match screen_size(&screens) {
+            Some((width, height)) => {
+                info!(width, height, "screen size");
+                fs::write(&file, format!("{width}x{height}"))
+            }
+            None => fs::remove_file(&file).or_else(|error| match error.kind() {
+                io::ErrorKind::NotFound => Ok(()),
+                _ => Err(error),
+            }),
+        };
+        if let Err(error) = written {
+            warn!(file = %file.display(), %error, "failed to keep the screen size");
+        }
+        self.system.screens.clone_from(&screens);
+        self.publish(&Update::System(system::Update::Displays(screens)));
     }
 
     /// When [`Self::system_tick`] next has work to do, if ever. The main loop
@@ -267,4 +296,13 @@ fn clock() -> Result<Clock, Error> {
     Ok(Clock {
         utc_offset: now.ut_offset(),
     })
+}
+
+/// The size of the screen `displayd` draws on.
+fn screen_size(screens: &[Output]) -> Option<(u16, u16)> {
+    screens
+        .iter()
+        .find(|output| output.in_use)
+        .and_then(|output| output.current)
+        .map(|mode| (mode.width, mode.height))
 }

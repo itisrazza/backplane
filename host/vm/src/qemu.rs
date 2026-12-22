@@ -21,13 +21,32 @@ pub fn program(machine: Machine) -> &'static str {
     }
 }
 
+/// The size of the host's screen, which virtio-gpu guests are offered as
+/// their preferred mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub width: u16,
+    pub height: u16,
+}
+
+impl Screen {
+    /// Reads `WIDTHxHEIGHT`, as `backplaned` writes it.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (width, height) = text.trim().split_once('x')?;
+        Some(Self {
+            width: width.parse().ok().filter(|&width| width > 0)?,
+            height: height.parse().ok().filter(|&height| height > 0)?,
+        })
+    }
+}
+
 /// QEMU's arguments for `definition`, with its QMP server at `qmp`.
-pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
+pub fn args(definition: &Definition, qmp: &Path, screen: Option<Screen>) -> Vec<OsString> {
     [
         vec![os("-name"), escape(OsStr::new(&definition.name))],
         strings(&["-enable-kvm", "-M", machine(definition.machine)]),
         vec![os("-m"), OsString::from(definition.memory.to_string())],
-        display(definition.display),
+        display(definition.display, screen),
         strings(&["-display", "dbus,p2p=yes"]),
         vec![os("-qmp"), qmp_server(qmp)],
         usb(),
@@ -79,12 +98,23 @@ fn machine(machine: Machine) -> &'static str {
     }
 }
 
-fn display(display: Display) -> Vec<OsString> {
+fn display(display: Display, screen: Option<Screen>) -> Vec<OsString> {
     match display {
         Display::Std => strings(&["-vga", "std"]),
         Display::Cirrus => strings(&["-vga", "cirrus"]),
         Display::Bochs => strings(&["-vga", "none", "-device", "bochs-display"]),
-        Display::VirtioGpu => strings(&["-vga", "none", "-device", "virtio-gpu-pci"]),
+        Display::VirtioGpu => {
+            let device = screen.map_or_else(
+                || "virtio-gpu-pci".to_owned(),
+                |screen| {
+                    format!(
+                        "virtio-gpu-pci,xres={},yres={}",
+                        screen.width, screen.height
+                    )
+                },
+            );
+            [strings(&["-vga", "none", "-device"]), vec![os(&device)]].concat()
+        }
     }
 }
 
@@ -194,9 +224,47 @@ fn audio(audio: &Audio) -> Vec<OsString> {
 
 #[cfg(test)]
 mod tests {
-    use backplane_config::Class;
+    use backplane_config::{Class, Display};
 
-    use super::management;
+    use super::{Screen, display, management};
+
+    #[test]
+    fn screen_sizes() {
+        let cases = [
+            ("1366x768", Some((1366, 768))),
+            ("1920x1080\n", Some((1920, 1080))),
+            ("0x768", None),
+            ("1366", None),
+            ("1366x", None),
+            ("wide x tall", None),
+            ("", None),
+        ];
+        for (text, expected) in cases {
+            let parsed = Screen::parse(text).map(|screen| (screen.width, screen.height));
+            assert_eq!(parsed, expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn only_virtio_gpu_takes_the_screen_size() {
+        let screen = Some(Screen {
+            width: 1366,
+            height: 768,
+        });
+        let cases = [
+            (
+                Display::VirtioGpu,
+                screen,
+                "virtio-gpu-pci,xres=1366,yres=768",
+            ),
+            (Display::VirtioGpu, None, "virtio-gpu-pci"),
+            (Display::Bochs, screen, "bochs-display"),
+        ];
+        for (kind, screen, device) in cases {
+            let args = display(kind, screen);
+            assert_eq!(args.last().unwrap(), device, "{kind:?}");
+        }
+    }
 
     #[test]
     fn only_the_management_vm_gets_vsock_and_virtio_input() {

@@ -139,7 +139,7 @@ fn run(args: &Args) -> Result<(), Error> {
         guest: None,
         foreground: None,
         vms: Vec::new(),
-        control: Control::new(backplaned),
+        control: Control::new(backplaned, display.screens().to_vec()),
     };
     let deadline = args.exit_after.map(|after| Instant::now() + after);
 

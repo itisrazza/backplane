@@ -28,6 +28,13 @@ pub fn show(data: &Data) {
         &["KVM", "Available, Intel VT-x"],
         &["Up", "3 hours 12 minutes"],
     ]));
+    data.set_screens(plain(&[
+        &[
+            "eDP-1",
+            "Built-in panel, 1366×768 at 60 Hz, 309×174 mm, in use",
+        ],
+        &["HDMI-A-1", "Nothing connected"],
+    ]));
     storage(data);
     data.set_date_long("Tuesday 22 December 2026, 21:38".into());
     data.set_events(plain(&[

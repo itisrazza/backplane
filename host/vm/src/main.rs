@@ -70,6 +70,14 @@ enum Error {
     Accept(#[source] io::Error),
     #[error("failed to poll for events")]
     Poll(#[source] Errno),
+    #[error("failed to read the screen size from {}", path.display())]
+    ReadScreen {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} holds {text:?}, not a screen size such as 1366x768", path.display())]
+    BadScreen { path: PathBuf, text: String },
 }
 
 fn main() -> ExitCode {
@@ -92,6 +100,19 @@ fn exit_code(status: ExitStatus) -> ExitCode {
         .map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
+/// The size of the screen `displayd` draws on, if it has reported one.
+fn screen(runtime: &Path) -> Result<Option<qemu::Screen>, Error> {
+    let path = backplane_protocol::screen_file(runtime);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(Error::ReadScreen { path, source }),
+    };
+    qemu::Screen::parse(&text)
+        .map(Some)
+        .ok_or(Error::BadScreen { path, text })
+}
+
 fn run(args: &Args) -> Result<ExitStatus, Error> {
     let vm = Vm::load(&args.dir)?;
     let runtime = backplane_protocol::runtime_dir().ok_or(Error::NoRuntimeDir)?;
@@ -106,7 +127,7 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
 
     let program = qemu::program(vm.definition.machine);
     let mut child = Command::new(program)
-        .args(qemu::args(&vm.definition, &qmp_path))
+        .args(qemu::args(&vm.definition, &qmp_path, screen(&runtime)?))
         .stdin(Stdio::null())
         .spawn()
         .map_err(|source| Error::Spawn { program, source })?;

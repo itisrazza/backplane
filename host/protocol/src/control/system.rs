@@ -1,4 +1,5 @@
-//! The System page and the top bar: the host's information, activity, storage and events.
+//! The System page and the top bar: the host's information, activity, storage,
+//! displays and events.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,8 @@ pub enum Update {
     Storage(Storage),
     Power(Power),
     Clock(Clock),
+    /// The host's screens, as `displayd` reports them.
+    Displays(Vec<crate::display::Output>),
 }
 
 /// The machine Backplane runs on, and Backplane itself.

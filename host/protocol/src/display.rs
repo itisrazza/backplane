@@ -1,8 +1,46 @@
 //! Messages between `displayd` and `backplaned`. Both directions are one-way:
-//! `displayd` reports what the user chose, and `backplaned` says what to show.
+//! `displayd` reports the screens and what the user chose, and `backplaned`
+//! says what to show.
 
 pub use backplane_config::Class;
 use serde::{Deserialize, Serialize};
+
+/// What `displayd` sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Report {
+    /// Every display connector, sent when `displayd` connects.
+    Screens {
+        outputs: Vec<Output>,
+    },
+    Action(Action),
+}
+
+/// A display connector of the host's graphics card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Output {
+    /// The kernel's name for it, such as `eDP-1` or `HDMI-A-1`.
+    pub name: String,
+    /// A laptop's built-in panel.
+    pub internal: bool,
+    pub connected: bool,
+    /// Whether `displayd` draws on it.
+    pub in_use: bool,
+    /// Its physical size in millimetres, when the screen reports one.
+    pub size_mm: Option<(u32, u32)>,
+    /// The modes the screen offers, the preferred one marked.
+    pub modes: Vec<Mode>,
+    /// The mode `displayd` drives it at, if it is in use.
+    pub current: Option<Mode>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mode {
+    pub width: u16,
+    pub height: u16,
+    /// In hertz.
+    pub refresh: u32,
+    pub preferred: bool,
+}
 
 /// An interrupt menu choice. Sent by `displayd`. Each names the VM it was made
 /// for, so a choice made just before the foreground changed still reaches it.

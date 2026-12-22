@@ -44,7 +44,7 @@ What is live so far, all read-only apart from starting, showing and powering VMs
 - **Environments:** each VM's state and definition: machine, memory, display, disks and their sizes, CD-ROM, network, audio, boot settings, and when it last ran.
 - **Devices:** USB devices and where each is, with redirect and return; the host's built-in disk, keyboard, touchpad, graphics and sound; and the USB assignment rules.
 - **Network:** the host's interfaces, addresses and default routes, each environment's NAT network, and the topology.
-- **System:** the host's information, activity per environment and for Backplane from systemd's cgroups, with history, and storage. The top bar's clock follows the host's time zone, and its battery the host's batteries.
+- **System:** the host's information, activity per environment and for Backplane from systemd's cgroups, with history, and storage. The top bar's clock follows the host's time zone, and its battery the host's batteries. The Display page lists the host's screens ([display](display.md#native-resolution)).
 
 Still samples, for want of something on the host behind them: Media; Bluetooth; Wi-Fi networks; the firewall, services and diagnostics; events; volume and sound; snapshots; and creating or editing environments.
 
