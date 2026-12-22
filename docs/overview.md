@@ -34,6 +34,7 @@ See [architecture](architecture.md) for how these fit together.
 
 ## Documents
 
+- [User handbook](handbook/README.md): the manual for people using Backplane
 - [Architecture](architecture.md): components, boundaries, and how they talk
 - [Display](display.md): driving KMS directly and showing guest framebuffers
 - [Input](input.md): keyboard, pointer, and the power button
