@@ -80,7 +80,6 @@ pub struct State {
     environments: Environments,
     #[allow(dead_code, reason = "filled in as each page goes live")]
     devices: Devices,
-    #[allow(dead_code, reason = "filled in as each page goes live")]
     system: System,
     #[allow(dead_code, reason = "filled in as each page goes live")]
     network: Network,

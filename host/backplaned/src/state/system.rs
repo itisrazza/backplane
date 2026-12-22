@@ -1,37 +1,270 @@
 //! The System page's and top bar's part of the control API.
 
-#![allow(
-    clippy::unused_self,
-    reason = "a stub until the page goes live; remove once it uses self"
-)]
+mod activity;
+mod information;
+mod parse;
+mod power;
 
-use std::time::Instant;
+use std::{
+    io, mem,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
 
-use backplane_protocol::control::{Reply, Update, system};
+use backplane_config::Class;
+use backplane_protocol::control::{
+    Reply, Update,
+    system::{self, Activity, Backplane, Clock, Information},
+};
+use backplane_service::display_chain;
+use tracing::warn;
 
+use self::activity::Sampler;
 use super::State;
 
-/// What the page's requests and ticks keep between them.
-#[derive(Debug, Default)]
-pub(super) struct System {}
+/// How often the activity is sampled.
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+
+/// How often the information, storage, power and clock are read again.
+const STATUS_INTERVAL: Duration = Duration::from_secs(5);
+
+/// How old the last activity sample may be to send a new subscriber.
+const FRESH: Duration = Duration::from_secs(3);
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum Error {
+    #[error("failed to read {}", path.display())]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("could not make sense of {}", path.display())]
+    Parse { path: PathBuf },
+    #[error("failed to find the free space at {}", path.display())]
+    Statvfs {
+        path: PathBuf,
+        #[source]
+        source: rustix::io::Errno,
+    },
+    #[error("failed to read the host's time zone")]
+    TimeZone(#[source] tz::Error),
+    #[error("failed to find the host's UTC offset")]
+    Offset(#[source] tz::TzError),
+}
+
+fn read(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|source| Error::Read {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn parse_file<T>(path: &str, parse: impl Fn(&str) -> Option<T>) -> Result<T, Error> {
+    let path = Path::new(path);
+    parse(&read(path)?).ok_or_else(|| Error::Parse {
+        path: path.to_owned(),
+    })
+}
+
+/// What the page's ticks keep between them.
+#[derive(Debug)]
+pub(super) struct System {
+    started: Instant,
+    next_sample: Instant,
+    next_status: Instant,
+    sampler: Sampler,
+    activity: Option<(Instant, Box<Activity>)>,
+    /// The latest of each kind of update but the activity, as sent.
+    published: Vec<system::Update>,
+}
+
+impl Default for System {
+    fn default() -> Self {
+        let now = Instant::now();
+        Self {
+            started: now,
+            next_sample: now,
+            next_status: now,
+            sampler: Sampler::default(),
+            activity: None,
+            published: Vec::new(),
+        }
+    }
+}
 
 impl State {
+    #[allow(clippy::unused_self, reason = "the page has no requests yet")]
     pub(super) fn system_request(&mut self, request: &system::Request) -> Reply {
         match *request {}
     }
 
-    /// The updates a client gets when it subscribes.
+    /// The updates a client gets when it subscribes: what was last sent, or
+    /// for the first client, the state as it is now.
     pub(super) fn system_updates(&self) -> Vec<Update> {
-        Vec::new()
+        let activity = self
+            .system
+            .activity
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < FRESH)
+            .map(|(_, activity)| system::Update::Activity(activity.clone()));
+        let status = if self.system.published.is_empty() {
+            self.status_updates()
+        } else {
+            self.system.published.clone()
+        };
+        status
+            .into_iter()
+            .chain(activity)
+            .map(Update::System)
+            .collect()
     }
 
     /// When [`Self::system_tick`] next has work to do, if ever. The main loop
     /// wakes by then.
     pub(super) fn system_next_tick(&self) -> Option<Instant> {
-        None
+        self.has_subscribers().then_some(self.system.next_sample)
     }
 
     /// Called on every pass of the main loop, at `now`; does nothing unless
     /// a tick is due.
-    pub(super) fn system_tick(&mut self, _now: Instant) {}
+    pub(super) fn system_tick(&mut self, now: Instant) {
+        if !self.has_subscribers() || now < self.system.next_sample {
+            return;
+        }
+        self.system.next_sample = now + SAMPLE_INTERVAL;
+        self.sample_activity(now);
+        if now >= self.system.next_status {
+            self.system.next_status = now + STATUS_INTERVAL;
+            self.refresh_status();
+        }
+    }
+
+    fn sample_activity(&mut self, now: Instant) {
+        let running: Vec<(String, String)> = self
+            .running
+            .iter()
+            .map(|running| {
+                let name = self
+                    .find(&running.id)
+                    .map_or_else(|| running.id.clone(), |vm| vm.definition.name.clone());
+                (running.id.clone(), name)
+            })
+            .collect();
+        let sampled = activity::targets(&running)
+            .and_then(|targets| self.system.sampler.sample(now, &targets));
+        match sampled {
+            Ok(Some(activity)) => {
+                let activity = Box::new(activity);
+                self.system.activity = Some((now, activity.clone()));
+                self.publish(&Update::System(system::Update::Activity(activity)));
+            }
+            Ok(None) => {}
+            Err(error) => warn!(error = %display_chain(&error), "failed to sample the activity"),
+        }
+    }
+
+    /// Sends the information, storage, power and clock that changed since
+    /// they were last sent.
+    fn refresh_status(&mut self) {
+        for update in self.status_updates() {
+            if self.system.published.contains(&update) {
+                continue;
+            }
+            let kind = mem::discriminant(&update);
+            self.system
+                .published
+                .retain(|published| mem::discriminant(published) != kind);
+            self.system.published.push(update.clone());
+            self.publish(&Update::System(update));
+        }
+    }
+
+    /// The information, storage, power and clock as they are now. What
+    /// cannot be read is logged and left out.
+    fn status_updates(&self) -> Vec<system::Update> {
+        let information = self
+            .information()
+            .map(|information| system::Update::Information(Box::new(information)));
+        let storage = self
+            .storage()
+            .map(|storage| storage.map(system::Update::Storage));
+        let power = power::read_power().map(system::Update::Power);
+        let clock = clock().map(system::Update::Clock);
+        [
+            information.map(Some),
+            storage,
+            power.map(Some),
+            clock.map(Some),
+        ]
+        .into_iter()
+        .filter_map(|update| {
+            update
+                .inspect_err(
+                    |error| warn!(error = %display_chain(error), "failed to read the host's state"),
+                )
+                .ok()
+                .flatten()
+        })
+        .collect()
+    }
+
+    fn information(&self) -> Result<Information, Error> {
+        let is_environment = |class: Class| class != Class::Management;
+        let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
+        let mut machine = information::read_machine()?;
+        machine.uptime = to_minute(machine.uptime);
+        Ok(Information {
+            machine,
+            backplane: Backplane {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                uptime: to_minute(self.system.started.elapsed().as_secs()),
+                defined: count(
+                    self.vms
+                        .iter()
+                        .filter(|vm| is_environment(vm.definition.class))
+                        .count(),
+                ),
+                running: count(
+                    self.running
+                        .iter()
+                        .filter_map(|running| self.find(&running.id))
+                        .filter(|vm| is_environment(vm.definition.class))
+                        .count(),
+                ),
+            },
+        })
+    }
+
+    /// The filesystem holding the VMs, and each environment's disks; none
+    /// when there are no VMs.
+    fn storage(&self) -> Result<Option<system::Storage>, Error> {
+        let Some(first) = self.vms.first() else {
+            return Ok(None);
+        };
+        let vms: Vec<(String, Vec<PathBuf>)> = self
+            .vms
+            .iter()
+            .filter(|vm| vm.definition.class != Class::Management)
+            .map(|vm| {
+                let disks = vm.definition.disks.iter().map(|disk| disk.path.clone());
+                (vm.definition.name.clone(), disks.collect())
+            })
+            .collect();
+        information::read_storage(&first.dir, &vms).map(Some)
+    }
+}
+
+/// Uptimes are shown to the minute, so they change, and are sent, no more
+/// often than that.
+fn to_minute(seconds: u64) -> u64 {
+    seconds - seconds % 60
+}
+
+fn clock() -> Result<Clock, Error> {
+    let zone = tz::TimeZone::local().map_err(Error::TimeZone)?;
+    let now = zone.find_current_local_time_type().map_err(Error::Offset)?;
+    Ok(Clock {
+        utc_offset: now.ut_offset(),
+    })
 }
