@@ -1,0 +1,163 @@
+\documentclass[10pt,twoside,openany]{book}
+
+\usepackage[a5paper,inner=19mm,outer=16mm,top=19mm,bottom=20mm,headsep=6mm,footskip=9mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[newzealand]{babel}
+\usepackage{amsmath}
+\usepackage{pxfonts}
+\usepackage{microtype}
+
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{caption}
+\usepackage{array,booktabs,calc,longtable}
+\usepackage{enumitem}
+\usepackage{etoolbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fvextra}
+\usepackage[hyphens]{url}
+\usepackage{needspace}
+\usepackage{emptypage}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+
+\hypersetup{
+  pdftitle={$title$: $subtitle$},
+  pdfauthor={$author$},
+  pdflang={en-NZ},
+}
+
+% The manager's own navy.
+\definecolor{navy}{HTML}{000080}
+
+\linespread{1.06}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55\baselineskip plus 2pt}
+\setlength{\emergencystretch}{3em}
+\raggedbottom
+\clubpenalty=10000
+\widowpenalty=10000
+
+% pxfonts spaces an ellipsis too widely for the ends of menu items.
+\DeclareRobustCommand{\ldots}{.\kern0.06em.\kern0.06em.}
+
+% pxfonts has no letter for the s in Rareș, and builds it with a faint,
+% off-centre comma.
+\DeclareTextCompositeCommand{\textcommabelow}{T1}{s}{%
+  \leavevmode\vbox{\offinterlineskip\ialign{\hfil##\hfil\cr
+    s\cr\smash{\raisebox{-0.42ex}{\scalebox{0.62}{,}}}\cr}}}
+
+% What Pandoc's writer expects.
+\providecommand{\tightlist}{\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}}
+\newcounter{none}
+\setlist{topsep=2pt,leftmargin=*}
+
+% Headings
+\titleformat{\chapter}[display]
+  {\color{navy}\bfseries}
+  {\large\MakeUppercase{\chaptertitlename}~\thechapter}
+  {2pt}
+  {\Huge}
+  [\vspace{4pt}{\titlerule[1.2pt]}]
+\titlespacing*{\chapter}{0pt}{0pt}{16pt}
+\titleformat{\section}{\color{navy}\Large\bfseries}{}{0pt}{}
+\titleformat{\subsection}{\large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{14pt plus 3pt}{2pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 2pt}{0pt}
+% Keeps a heading with the table or picture after it.
+\pretocmd{\section}{\needspace{8\baselineskip}}{}{\errmessage{Could not patch a heading command}}
+\pretocmd{\subsection}{\needspace{7\baselineskip}}{}{\errmessage{Could not patch a heading command}}
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{1}
+
+% Contents
+\titlecontents{chapter}[1.8em]{\addvspace{7pt}\bfseries}{\contentslabel{1.8em}}{\hspace*{-1.8em}}{\hfill\contentspage}
+\titlecontents{section}[1.8em]{\small}{}{}{\titlerule*[0.6em]{.}\contentspage}
+
+% Headers and footers
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{#1}}
+\renewcommand{\sectionmark}[1]{}
+\fancyhead[LE]{\small $title$ $subtitle$}
+\fancyhead[RO]{\small\leftmark}
+\fancyfoot[LE,RO]{\small\bfseries\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[LE,RO]{\small\bfseries\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% Notes, tips and cautions: ruled off, with the word hanging at the left.
+\newlength{\calloutrule}
+\makeatletter
+\newenvironment{callout}[1]{%
+  \setlength{\calloutrule}{0.5pt}%
+  \ifstrequal{#1}{Caution}{\setlength{\calloutrule}{1.6pt}}{}%
+  \par\needspace{4\baselineskip}\addvspace{9pt}%
+  {\color{navy}\hrule height \calloutrule}\nobreak
+  \@beginparpenalty=\@M \@endparpenalty=\@M
+  \begin{list}{}{%
+    \setlength{\leftmargin}{4.6em}\setlength{\labelwidth}{4.6em}\setlength{\labelsep}{0pt}%
+    \setlength{\topsep}{5pt}\setlength{\partopsep}{0pt}\setlength{\parsep}{4pt}\setlength{\itemsep}{0pt}%
+    \renewcommand{\makelabel}[1]{##1\hfil}}%
+  \small\item[\textcolor{navy}{\bfseries #1}]\ignorespaces
+}{%
+  \end{list}\nobreak
+  {\color{navy}\hrule height \calloutrule}%
+  \par\addvspace{9pt}%
+}
+\makeatother
+
+% Code
+\fvset{fontsize=\footnotesize,breaklines,breakanywhere,xleftmargin=6pt,frame=leftline,framesep=6pt,rulecolor=\color{navy}}
+
+% Tables
+\AtBeginEnvironment{longtable}{\small}
+\setlength{\LTleft}{0pt}
+\setlength{\LTpre}{8pt}
+\setlength{\LTpost}{2pt}
+\renewcommand{\arraystretch}{1.15}
+
+% Pictures, kept where they are mentioned.
+\captionsetup{font={small,it},labelfont={bf,up},justification=raggedright,singlelinecheck=false}
+\newcommand{\handbookpicture}[2]{%
+  \par\addvspace{8pt}%
+  \begin{minipage}{\linewidth}
+    \setlength{\fboxsep}{0pt}%
+    \fbox{\includegraphics[width=\dimexpr\linewidth-2\fboxrule]{#1}}%
+    \captionof{figure}{#2}%
+  \end{minipage}%
+  \par\addvspace{8pt}%
+}
+
+\begin{document}
+\frontmatter
+\pagenumbering{roman}
+
+\begin{titlepage}
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[black] (current page.south west) rectangle (current page.north east);
+    \fill[navy] (current page.south west) rectangle ([yshift=62mm]current page.south east);
+    \node at ([yshift=32mm]current page.center) {\includegraphics[width=52mm]{$logo$}};
+    \node[anchor=south west,text=white,inner sep=0pt] at ([xshift=16mm,yshift=36mm]current page.south west)
+      {\fontsize{34}{36}\selectfont\bfseries $title$};
+    \node[anchor=south west,text=white,inner sep=0pt] at ([xshift=16mm,yshift=24mm]current page.south west)
+      {\fontsize{18}{20}\selectfont $subtitle$};
+    \node[anchor=south west,text=white,inner sep=0pt] at ([xshift=16mm,yshift=12mm]current page.south west)
+      {\small $date$};
+  \end{tikzpicture}
+\end{titlepage}
+
+{\setlength{\parskip}{0pt}\tableofcontents}
+
+\mainmatter
+$body$
+
+\backmatter
+\chapter{Notes}
+\vspace*{-4pt}
+\foreach \line in {1,...,17}{\vspace{4.5pt}\noindent\textcolor{black!35}{\rule{\linewidth}{0.4pt}}\par}
+
+\end{document}
