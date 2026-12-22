@@ -34,6 +34,16 @@ Development happens on the target laptop, running NixOS. Once the shape of the h
 - `just` runs the common tasks: `just fmt`, `just lint`, `just check`, `just build`.
 - Check that the QEMU build has D-Bus display support (`-display dbus`) before depending on it.
 
+## CI
+
+GitHub Actions runs on pushes to main and on pull requests, inside the same Nix dev shell:
+
+- `just check` and `cargo test --workspace`.
+- `reuse lint`.
+- `just manager-image`'s build, when the management VM's flake, `host/`, `manager/` or the Cargo files change. The run's summary gives the image's size.
+
+The Nix store is kept in GitHub's Actions cache, so the management VM's kernel is only rebuilt when its configuration or nixpkgs changes. Nothing that needs KMS, input hardware or KVM runs in CI; try those on the test laptop.
+
 ## Running `displayd`
 
 `displayd` needs DRM master and the input devices, so it cannot run inside a desktop session.
