@@ -60,6 +60,7 @@ Today the host powers off only once every VM has shut down, so a portable VM run
 - Outside access for portable VMs.
 - The image boots in QEMU and shows the Slint UI. Under KVM on the test laptop, the UI is up 1.4 s after QEMU starts, firmware included.
 - The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments, Devices, Network and System pages show the host's state (see [management VM](management-vm.md#control-api)); the Environments page starts, shows and powers VMs, and the Devices page redirects USB devices. Tried on the test laptop: the manager connects about 2.5 s after QEMU starts, reconnects when `backplaned` restarts, and starts and powers off VMs from the page.
+- The UI also changes VMs' settings, the default VM, the USB devices the host keeps, the volume and Wi-Fi, and restarts or shuts down the host. This has run only against stand-ins for NetworkManager and PipeWire, not yet on the test laptop.
 - Follow-ups:
   - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
   - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.

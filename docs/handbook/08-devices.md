@@ -32,15 +32,10 @@ Redirecting a hub sends everything plugged into it, including anything you plug 
 
 Some devices belong with the computer rather than an environment: a USB network adapter that gives Backplane its connection, for example. To keep one:
 
-1. In the manager, open the **Devices** page and select the device to find its ID. It looks like `8087:0a2b`.
-2. Add it to `backplane.toml`:
+1. In the manager, open the **Devices** page and select the device under **USB**.
+2. On the **Assignment** tab, choose **Always keep … on the host**. The button names the device's ID, which looks like `8087:0a2b`.
 
-   ```toml
-   [usb]
-   keep = ["8087:0a2b"]
-   ```
-
-3. Restart Backplane.
+Backplane keeps every device with that ID, now and whenever one is plugged in. If an environment is using it, it loses it at once. To let the environments have it again, choose **Assignment rules**, select the device and choose **Remove**.
 
 ## USB 3 devices
 

@@ -27,7 +27,7 @@ The bar along the top has a tab for each page:
 | **Network** | How the computer and its environments are connected |
 | **System** | Information about the computer, what is running, and storage |
 
-At the right of the bar are the network, sound, battery, clock and power. The battery and clock show the computer's own.
+At the right of the bar are the network, sound, battery, clock and power. They show the computer's own. Choose the network to join a wireless network or turn Wi-Fi on or off, the sound to change the volume, and the power to go back to your environment, or to restart or shut down the whole computer.
 
 Each page has a list on the left. Select something there to see it on the right.
 
@@ -37,13 +37,13 @@ The manager is ahead of the rest of Backplane: many of its screens are there to 
 
 | Page | Working now | Preview only |
 |---|---|---|
-| **Environments** | Seeing each environment and its settings; starting, showing and stopping them | Making and changing environments; snapshots |
+| **Environments** | Seeing each environment; starting, showing and stopping it; changing its memory, machine, display, network card and how it starts | Making and deleting environments; changing disks, discs and sound cards; snapshots |
 | **Media** | | Everything |
 | **Devices** | USB devices, redirecting them, assignment rules, built-in hardware | Bluetooth |
-| **Network** | Connections, addresses and the topology picture | Wi-Fi networks, firewall, services and diagnostics |
-| **System** | System information, activity, storage, the list of displays | Sound, events and other settings |
+| **Network** | Connections, addresses, the topology picture, and wireless networks you have joined before | Joining new wireless networks, firewall, services and diagnostics |
+| **System** | System information, activity, storage, the list of displays, volume | Events and other settings |
 
-Until the previews are finished, settings are changed by editing text files. See [Settings reference](a-settings.md).
+Until the previews are finished, other settings are changed by editing text files. See [Settings reference](a-settings.md).
 
 ## Seeing what is running
 
