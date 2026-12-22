@@ -119,10 +119,10 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
     let widest_item = menu
         .items
         .iter()
-        .map(|item| label_offset + font.width_of(&item.label) + 1 + MENU_PADDING)
+        .map(|item| label_offset + font.width_of(&item.label) + MENU_PADDING)
         .max()
         .unwrap_or(0);
-    let subtitle_offset = font.width_of(&menu.title) + 1 + font.glyph_width();
+    let subtitle_offset = font.width_of(&menu.title) + font.glyph_width();
     let title_width = subtitle_offset
         + menu
             .subtitle
