@@ -2,6 +2,7 @@
 //! then shows Backplane's configuration UI.
 
 mod boot;
+mod power_button;
 
 use std::process::{self, ExitCode};
 
@@ -40,6 +41,10 @@ fn run(is_init: bool) -> Result<(), Error> {
     tracing_subscriber::fmt().without_time().init();
     if is_init {
         boot::prepare()?;
+        // Without it the VM ignores shutdown requests, but the UI still works.
+        if let Err(error) = power_button::watch() {
+            error!(error = %display_chain(&error), "not watching the power button");
+        }
     }
 
     let manager = Manager::new().map_err(Error::Platform)?;
