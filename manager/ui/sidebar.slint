@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme, PixelText, Icon } from "theme.slint";
 import { Icons } from "icons.slint";
 
@@ -66,6 +67,7 @@ export component SidebarItem inherits Rectangle {
     }
 
     TouchArea {
+        mouse-cursor: Cursors.default;
         clicked => {
             root.clicked();
         }
@@ -99,6 +101,7 @@ export component SidebarAction inherits Rectangle {
     }
 
     TouchArea {
+        mouse-cursor: Cursors.default;
         clicked => {
             root.clicked();
         }

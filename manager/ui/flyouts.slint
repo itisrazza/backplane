@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Bevel, BevelButton } from "widgets.slint";
@@ -6,23 +7,27 @@ import { Menu, MenuEntry, MenuEntryKind } from "menu.slint";
 import { Data, WifiNetwork } from "data.slint";
 
 /// A blue underlined link, such as the one at the foot of a flyout.
-export component Link inherits VerticalLayout {
+export component Link inherits Rectangle {
     in property <string> text;
     callback clicked;
 
-    alignment: center;
+    VerticalLayout {
+        alignment: center;
 
-    label := Text {
-        text: root.text;
-        color: Theme.selection;
+        Text {
+            text: root.text;
+            color: Theme.selection;
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.selection;
+        }
     }
 
-    Rectangle {
-        height: 1px;
-        background: Theme.selection;
-    }
-
+    // Over the whole link, outside the layout so it is not laid out as a row.
     TouchArea {
+        mouse-cursor: Cursors.pointer;
         clicked => {
             root.clicked();
         }

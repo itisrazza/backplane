@@ -40,3 +40,9 @@ path = "manager/icons/bootstrap/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2019-2024 The Bootstrap Authors"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "manager/cursors/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Rareș Nistor"
+SPDX-License-Identifier = "MIT"

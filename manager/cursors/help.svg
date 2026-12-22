@@ -1,0 +1,34 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g filter="url(#filter0_d_40_3)">
+<path d="M23.5 37.2929V23.5L33.6464 33.6464C33.9614 33.9614 33.7383 34.5 33.2929 34.5H30L31.6143 37.7285C32.0948 38.6896 31.6672 39.8569 30.6796 40.2802C29.7461 40.6802 28.6641 40.261 28.2438 39.3365L26.5 35.5L24.3536 37.6464C24.0386 37.9614 23.5 37.7383 23.5 37.2929Z" fill="black" stroke="white"/>
+</g>
+<g filter="url(#filter1_d_40_3)">
+<use xlink:href="#stroke0_40_3" fill="black"/>
+<mask id="stroke1_40_3" maskUnits="userSpaceOnUse" x="30" y="13" width="15" height="20" fill="black">
+<rect fill="white" x="30" y="13" width="15" height="20"/>
+<use xlink:href="#stroke0_40_3"/>
+</mask>
+<path d="M36.416 26.288V24.992C36.416 24.544 36.464 24.128 36.56 23.744C36.672 23.344 36.84 22.96 37.064 22.592C37.304 22.208 37.616 21.824 38 21.44C38.256 21.168 38.456 20.928 38.6 20.72C38.76 20.512 38.872 20.32 38.936 20.144C39 19.952 39.032 19.76 39.032 19.568C39.032 19.328 38.968 19.128 38.84 18.968C38.728 18.792 38.552 18.664 38.312 18.584C38.088 18.488 37.8 18.44 37.448 18.44C36.744 18.44 36.056 18.56 35.384 18.8C34.712 19.04 34.048 19.408 33.392 19.904L32.024 16.688C32.52 16.288 33.08 15.952 33.704 15.68C34.344 15.408 35.008 15.2 35.696 15.056C36.4 14.896 37.096 14.816 37.784 14.816C38.888 14.816 39.856 14.992 40.688 15.344C41.536 15.696 42.192 16.192 42.656 16.832C43.12 17.456 43.352 18.192 43.352 19.04C43.352 19.52 43.28 19.976 43.136 20.408C42.992 20.84 42.76 21.264 42.44 21.68C42.12 22.08 41.672 22.488 41.096 22.904C40.6 23.272 40.208 23.608 39.92 23.912C39.648 24.216 39.448 24.496 39.32 24.752C39.208 25.008 39.128 25.256 39.08 25.496L38.936 26.288H36.416ZM35.456 32V27.632H39.896V32H35.456Z" stroke-width="2" stroke="white" mask="url(#stroke1_40_3)"/>
+</g>
+<defs>
+<filter id="filter0_d_40_3" x="23" y="22.2929" width="11.7949" height="19.1388" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="0.5" dy="0.5"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_40_3"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_40_3" result="shape"/>
+</filter>
+<filter id="filter1_d_40_3" x="30.808" y="13.816" width="14.044" height="19.684" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="0.5" dy="0.5"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_40_3"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_40_3" result="shape"/>
+</filter>
+<path id="stroke0_40_3" d="M36.416 26.288V24.992C36.416 24.544 36.464 24.128 36.56 23.744C36.672 23.344 36.84 22.96 37.064 22.592C37.304 22.208 37.616 21.824 38 21.44C38.256 21.168 38.456 20.928 38.6 20.72C38.76 20.512 38.872 20.32 38.936 20.144C39 19.952 39.032 19.76 39.032 19.568C39.032 19.328 38.968 19.128 38.84 18.968C38.728 18.792 38.552 18.664 38.312 18.584C38.088 18.488 37.8 18.44 37.448 18.44C36.744 18.44 36.056 18.56 35.384 18.8C34.712 19.04 34.048 19.408 33.392 19.904L32.024 16.688C32.52 16.288 33.08 15.952 33.704 15.68C34.344 15.408 35.008 15.2 35.696 15.056C36.4 14.896 37.096 14.816 37.784 14.816C38.888 14.816 39.856 14.992 40.688 15.344C41.536 15.696 42.192 16.192 42.656 16.832C43.12 17.456 43.352 18.192 43.352 19.04C43.352 19.52 43.28 19.976 43.136 20.408C42.992 20.84 42.76 21.264 42.44 21.68C42.12 22.08 41.672 22.488 41.096 22.904C40.6 23.272 40.208 23.608 39.92 23.912C39.648 24.216 39.448 24.496 39.32 24.752C39.208 25.008 39.128 25.256 39.08 25.496L38.936 26.288H36.416ZM35.456 32V27.632H39.896V32H35.456Z"/>
+</defs>
+</svg>

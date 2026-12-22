@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme, Icon } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Bevel, BevelButton, Sunken } from "widgets.slint";
@@ -131,6 +132,7 @@ export component CheckBox inherits HorizontalLayout {
         }
 
         TouchArea {
+            mouse-cursor: Cursors.default;
             enabled: root.enabled;
             clicked => {
                 root.checked = !root.checked;
@@ -147,6 +149,7 @@ export component CheckBox inherits HorizontalLayout {
         horizontal-stretch: 1;
 
         TouchArea {
+            mouse-cursor: Cursors.default;
             enabled: root.enabled;
             clicked => {
                 root.checked = !root.checked;
@@ -206,6 +209,7 @@ export component RadioButton inherits HorizontalLayout {
     }
 
     TouchArea {
+        mouse-cursor: Cursors.default;
         clicked => {
             root.clicked();
         }
@@ -251,6 +255,7 @@ export component Slider inherits VerticalLayout {
         }
 
         TouchArea {
+            mouse-cursor: Cursors.default;
             pointer-event(event) => {
                 if self.pressed {
                     root.value = max(0, min(1, (self.mouse-x - 5px) / (root.width - 10px)));

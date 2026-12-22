@@ -1,0 +1,36 @@
+name = "Razza Cursors"
+author = "Rareș Nistor"
+license = "MIT License"
+
+[cursors.default]
+hotspot = [23, 23]
+
+[cursors.pointer]
+hotspot = [23, 23]
+
+[cursors.text]
+hotspot = [23, 23]
+
+[cursors.vertical-text]
+hotspot = [23, 23]
+
+[cursors.wait]
+hotspot = [24, 24]
+
+[cursors.progress]
+hotspot = [23, 23]
+
+[cursors.help]
+hotspot = [23, 23]
+
+[cursors.context-menu]
+hotspot = [23, 23]
+
+[cursors.alias]
+hotspot = [23, 23]
+
+[cursors.copy]
+hotspot = [23, 23]
+
+[cursors.cell]
+hotspot = [23, 23]

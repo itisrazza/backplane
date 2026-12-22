@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { TopBar } from "top-bar.slint";
@@ -33,6 +34,12 @@ export component Manager inherits Window {
     background: Theme.page;
     default-font-family: Theme.body-font;
     default-font-size: Theme.body-size;
+
+    // Under everything, so the window shows Razza Cursors where nothing else
+    // asks for a cursor.
+    TouchArea {
+        mouse-cursor: Cursors.default;
+    }
 
     VerticalLayout {
         TopBar {
@@ -90,6 +97,7 @@ export component Manager inherits Window {
 
     // A click outside a menu or a flyout closes it.
     if Navigation.overlay == Overlay.power-menu || Navigation.flyout != StatusItem.none: TouchArea {
+        mouse-cursor: Cursors.default;
         clicked => {
             Navigation.close-overlay();
         }

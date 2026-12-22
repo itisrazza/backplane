@@ -1,0 +1,8 @@
+/// The mouse cursors, drawn by Razza Cursors in `../cursors/`. Every
+/// TouchArea names one: one left on the default gets Slint's own arrow.
+/// Text fields always show Slint's arrow, as TextInput picks its own cursor.
+export global Cursors {
+    out property <MouseCursor> default: MouseCursor.custom(@image-url("../cursors/default.svg"), 23, 23);
+    /// Over links.
+    out property <MouseCursor> pointer: MouseCursor.custom(@image-url("../cursors/pointer.svg"), 23, 23);
+}

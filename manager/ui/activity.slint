@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Bevel, BevelButton, PageHeader, PropertyTabs, Sunken } from "widgets.slint";
@@ -245,6 +246,7 @@ component ProcessTree inherits Sunken {
             }
 
             TouchArea {
+                mouse-cursor: Cursors.default;
                 clicked => {
                     root.selected = index;
                 }

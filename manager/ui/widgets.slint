@@ -1,3 +1,4 @@
+import { Cursors } from "cursors.slint";
 import { Theme, Icon } from "theme.slint";
 import { Icons } from "icons.slint";
 
@@ -117,6 +118,7 @@ export component BevelButton inherits Rectangle {
     }
 
     touch := TouchArea {
+        mouse-cursor: Cursors.default;
         enabled: root.enabled;
         clicked => {
             root.clicked();
@@ -162,6 +164,7 @@ component PropertyTab inherits Rectangle {
     }
 
     TouchArea {
+        mouse-cursor: Cursors.default;
         clicked => {
             root.clicked();
         }
