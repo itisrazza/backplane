@@ -433,7 +433,7 @@ component SoundPage inherits VerticalLayout {
 
 component PowerPage inherits SettingsPage {
     title: "Power";
-    subtitle: "Battery · \{round(Data.battery * 100)}%, charging";
+    subtitle: Data.has-battery ? "Battery · \{round(Data.battery * 100)}%" : "No battery";
 
     GroupBox {
         title: "Battery";
@@ -454,7 +454,7 @@ component PowerPage inherits SettingsPage {
                 }
             }
             Text {
-                text: "\{round(Data.battery * 100)}%, full in 40 minutes";
+                text: "\{round(Data.battery * 100)}% · \{Data.battery-status}";
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }

@@ -137,6 +137,16 @@ fn history(data: &Data) {
         line(ACCENT, |_| 45.0),
         line(WARNING, |_| 41.0),
     ]));
+    let legend = |label: &str, color| Series {
+        label: label.into(),
+        color,
+        share: 0.0,
+    };
+    data.set_history_legend(model(vec![
+        legend("Windows XP", SELECTION),
+        legend("Management VM", ACCENT),
+        legend("Proxy VM", WARNING),
+    ]));
     data.set_memory_total("7.6G".into());
     data.set_memory_half("3.8G".into());
 }

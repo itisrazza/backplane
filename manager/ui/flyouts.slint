@@ -273,7 +273,7 @@ export component BatteryFlyout inherits Flyout {
             wrap: word-wrap;
         }
 
-        FormRow {
+        if Data.has-brightness: FormRow {
             label: "Brightness";
 
             IconSlider {

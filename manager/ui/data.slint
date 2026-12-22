@@ -269,6 +269,12 @@ export global Data {
     /// Item, size, note.
     in-out property <[ListRow]> storage-items;
     in-out property <string> date-long;
+    // The System page and the top bar.
+    /// Whether the host has a battery, and a backlight it can read.
+    in-out property <bool> has-battery: true;
+    in-out property <bool> has-brightness: true;
+    /// What each line of the activity history charts stands for.
+    in-out property <[Series]> history-legend;
     /// Time, source, message.
     in-out property <[ListRow]> events;
     in-out property <string> event-log;

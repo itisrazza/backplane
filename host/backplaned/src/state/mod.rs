@@ -78,7 +78,6 @@ pub struct State {
     /// What each page of the control API keeps.
     environments: Environments,
     devices: Devices,
-    #[allow(dead_code, reason = "filled in as each page goes live")]
     system: System,
     network: Network,
 }
