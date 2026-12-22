@@ -101,7 +101,7 @@ image = "bzImage"
 initrd = "initrd"
 ```
 
-It then appears under **Switch to…** in the interrupt menu, and its Environments page shows `backplaned`'s VMs over vsock. QEMU needs access to `/dev/vhost-vsock` for that, which usually means membership of the `kvm` group. `just manager-run` leaves vsock out, so it runs anywhere; add `-device vhost-vsock-pci,guest-cid=3` to connect it to a `backplaned` on the same machine. WSL has `/dev/vhost-vsock` too, behind the same group.
+It then appears under **Switch to…** in the interrupt menu. `vm` gives it virtio input devices, the only ones its kernel drives, and its Environments page shows `backplaned`'s VMs over vsock. QEMU needs access to `/dev/vhost-vsock` for that, which usually means membership of the `kvm` group. `just manager-run` leaves vsock out, so it runs anywhere; add `-device vhost-vsock-pci,guest-cid=3` to connect it to a `backplaned` on the same machine. WSL has `/dev/vhost-vsock` too, behind the same group.
 
 The UI can also be looked at without a VM: `cargo run -p backplane-manager --example screenshot -- out.png [scene [width height]]` renders it with sample data to a PNG; scenes are named after the design canvas's artboards, and `--list` prints them. The design it follows is laid out for 800×600 and stretches to larger screens. `manager/scripts/make-fonts.sh` regenerates its Nunito Sans fonts from the upstream variable font.
 

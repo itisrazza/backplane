@@ -36,7 +36,7 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         definition.kernel.as_ref().map(kernel).unwrap_or_default(),
         network(definition.network.as_ref()),
         definition.audio.as_ref().map(audio).unwrap_or_default(),
-        vsock(definition.class),
+        management(definition.class),
         definition.extra_args.iter().map(OsString::from).collect(),
     ]
     .concat()
@@ -113,14 +113,21 @@ fn usb() -> Vec<OsString> {
     ])
 }
 
-/// The management VM reaches `backplaned`'s control API over vsock. No other
-/// VM gets a vsock device.
-fn vsock(class: Class) -> Vec<OsString> {
+/// The management VM reaches `backplaned`'s control API over vsock, and its
+/// kernel drives only virtio input devices, not USB or PS/2 ones. No other VM
+/// gets these devices.
+fn management(class: Class) -> Vec<OsString> {
     match class {
-        Class::Management => vec![
-            os("-device"),
-            OsString::from(format!("vhost-vsock-pci,guest-cid={MANAGER_CID}")),
-        ],
+        Class::Management => [
+            "-device",
+            &format!("vhost-vsock-pci,guest-cid={MANAGER_CID}"),
+            "-device",
+            "virtio-keyboard-pci",
+            "-device",
+            "virtio-tablet-pci",
+        ]
+        .map(os)
+        .to_vec(),
         Class::Primary | Class::Portable => Vec::new(),
     }
 }
@@ -189,20 +196,27 @@ fn audio(audio: &Audio) -> Vec<OsString> {
 mod tests {
     use backplane_config::Class;
 
-    use super::vsock;
+    use super::management;
 
     #[test]
-    fn only_the_management_vm_gets_vsock() {
+    fn only_the_management_vm_gets_vsock_and_virtio_input() {
         let cases = [
             (
                 Class::Management,
-                vec!["-device", "vhost-vsock-pci,guest-cid=3"],
+                vec![
+                    "-device",
+                    "vhost-vsock-pci,guest-cid=3",
+                    "-device",
+                    "virtio-keyboard-pci",
+                    "-device",
+                    "virtio-tablet-pci",
+                ],
             ),
             (Class::Primary, vec![]),
             (Class::Portable, vec![]),
         ];
         for (class, expected) in cases {
-            assert_eq!(vsock(class), expected, "{class:?}");
+            assert_eq!(management(class), expected, "{class:?}");
         }
     }
 }

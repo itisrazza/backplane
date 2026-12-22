@@ -37,7 +37,8 @@
 - vsock control API.
 - Outside access for portable VMs.
 - The image boots in QEMU and shows the Slint UI. Under KVM on the test laptop, the UI is up 1.4 s after QEMU starts, firmware included.
-- The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments page shows live VMs and starts, shows and powers them. It has not yet been tried over vsock on the laptop.
+- The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments page shows live VMs and starts, shows and powers them. Tried on the test laptop: the manager connects about 2.5 s after QEMU starts, reconnects when `backplaned` restarts, and starts and powers off VMs from the page.
+  - The manager ignores the ACPI power button, so asking it to shut down does nothing, and stopping its unit waits out the 120 s timeout.
 - Follow-ups:
   - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
   - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.
