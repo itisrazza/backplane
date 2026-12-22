@@ -8,7 +8,9 @@ use std::{
 
 use backplane_protocol::control::{
     Class, Request, VmStatus,
-    environments::{self, AudioModel, Details, Disk, Display, Machine, NicModel, Rtc},
+    environments::{
+        self, AudioModel, Details, Disk, Display, GuestServices, Machine, NicModel, Rtc,
+    },
 };
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use tracing::warn;
@@ -193,6 +195,7 @@ fn environment(vm: &VmStatus) -> Environment {
                 format!("{}, no sound output yet", audio(model))
             })
             .into(),
+        integration: integration(vm).into(),
         clock: rtc(details.rtc).into(),
         stopped: details.stopped.map(utc_time).unwrap_or_default().into(),
         ran_for: ran_for(details).unwrap_or_default().into(),
@@ -400,6 +403,29 @@ fn civil_date(days: u64) -> (u64, u64, u64) {
     (year, month, day)
 }
 
+/// The agent inside the guest, or how one would reach Backplane.
+fn integration(vm: &VmStatus) -> String {
+    let link = |services| match services {
+        GuestServices::Vsock => "vsock",
+        GuestServices::Serial => "COM2",
+    };
+    match (&vm.guest, vm.details.guest_services) {
+        (Some(guest), _) => {
+            let state = if guest.responsive {
+                "responsive"
+            } else {
+                "not responding"
+            };
+            format!("{} on {}, {state}", guest.agent, guest.os)
+        }
+        (None, None) => "None".to_owned(),
+        (None, Some(services)) if vm.running => {
+            format!("Waiting for the guest's agent, over {}", link(services))
+        }
+        (None, Some(services)) => format!("Guest services over {}", link(services)),
+    }
+}
+
 fn status(vm: &VmStatus) -> &'static str {
     match (vm.running, vm.default) {
         (true, true) => "Running, Default",
@@ -414,12 +440,13 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use backplane_protocol::control::{
-        Class, VmStatus,
-        environments::{Details, Disk, DiskInterface, Machine},
+        Class, GuestStatus, VmStatus,
+        environments::{Details, Disk, DiskInterface, GuestServices, Machine},
     };
 
     use super::{
-        choices, disk_rows, disk_summary, duration, environments, ran_for, size, utc_time,
+        choices, disk_rows, disk_summary, duration, environments, integration, ran_for, size,
+        utc_time,
     };
 
     fn vm(id: &str, class: Class, running: bool, default: bool) -> VmStatus {
@@ -430,6 +457,57 @@ mod tests {
             running,
             default,
             details: Details::default(),
+            guest: None,
+        }
+    }
+
+    #[test]
+    fn integrations() {
+        let guest = |responsive| {
+            Some(GuestStatus {
+                agent: "Backplane Agent 0.1.0".to_owned(),
+                os: "Linux 6.18.1".to_owned(),
+                responsive,
+            })
+        };
+        let cases = [
+            (true, None, None, "None"),
+            (false, None, None, "None"),
+            (
+                false,
+                Some(GuestServices::Serial),
+                None,
+                "Guest services over COM2",
+            ),
+            (
+                true,
+                Some(GuestServices::Vsock),
+                None,
+                "Waiting for the guest's agent, over vsock",
+            ),
+            (
+                true,
+                Some(GuestServices::Vsock),
+                guest(true),
+                "Backplane Agent 0.1.0 on Linux 6.18.1, responsive",
+            ),
+            (
+                true,
+                Some(GuestServices::Serial),
+                guest(false),
+                "Backplane Agent 0.1.0 on Linux 6.18.1, not responding",
+            ),
+        ];
+        for (running, guest_services, guest, expected) in cases {
+            let status = VmStatus {
+                details: Details {
+                    guest_services,
+                    ..Details::default()
+                },
+                guest,
+                ..vm("xp", Class::Primary, running, false)
+            };
+            assert_eq!(integration(&status), expected, "{status:?}");
         }
     }
 

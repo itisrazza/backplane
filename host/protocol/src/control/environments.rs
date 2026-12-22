@@ -32,6 +32,9 @@ pub struct Details {
     pub kernel: Option<Kernel>,
     /// Whether it starts when Backplane does, for a portable VM.
     pub autostart: bool,
+    /// How the agent inside the guest reaches Backplane. None for no guest
+    /// services.
+    pub guest_services: Option<GuestServices>,
     pub extra_args: Vec<String>,
     /// When its current or last run started, if backplaned saw it start.
     pub started: Option<SystemTime>,
@@ -91,6 +94,14 @@ pub enum NicModel {
 pub enum AudioModel {
     Sb16,
     Ac97,
+}
+
+/// How guest services inside a primary VM reach Backplane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuestServices {
+    Vsock,
+    /// An emulated serial port, COM2, for guests with no vsock driver.
+    Serial,
 }
 
 /// A Linux kernel that QEMU boots directly, without firmware.

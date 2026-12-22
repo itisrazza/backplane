@@ -221,6 +221,7 @@ impl State {
                 running: self.is_running(&vm.id),
                 default: vm.id == self.default_vm,
                 details: self.vm_details(vm),
+                guest: self.guest_status(&vm.id),
             })
             .collect()
     }

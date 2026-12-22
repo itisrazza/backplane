@@ -24,6 +24,50 @@ A small program running inside a [primary VM](architecture.md#vm-classes), conne
 - Answers heartbeats, so Backplane knows the guest is responsive. A responsive guest gets the [power button](interrupt-menu.md#later-responsive-guests-get-the-power-button) directly.
 - Offers **Switch to…** and **Settings** from inside the guest: a tray icon, like Boot Camp's on Windows, and a Control Panel entry, like Advanced Startup on Windows 8 and later.
 
+### Transports
+
+One message protocol runs over two transports, and `backplaned` treats a link the same whatever carries it:
+
+- **vsock**, for guests with a driver for it, such as Linux and newer Windows. `vm` gives the guest a vsock device whose address (CID) is worked out from the VM's id, the same every time it runs, and well clear of the management VM's. The agent connects to the host (CID 2) on port 7301, and `backplaned` accepts the link only from the address of a running VM set to vsock. Two VMs whose ids land on the same address cannot both start, so `backplaned` leaves out the second one when it loads them, and says to rename one of their directories.
+- **Serial**, for old guests with no vsock driver, such as Windows XP, which drives a COM port with no extra driver. The guest gets an extra 16550 UART as COM2, leaving COM1 free. QEMU serves its other end as a socket beside the VM's control socket, `vm/<id>.guest` in the runtime directory, and `backplaned` connects to it once the VM starts, when it finds the VM already running, and again whenever the link drops.
+
+Each VM has at most one link; a new vsock link from a guest replaces the one it had.
+
+### Choosing the transport
+
+Guest services are only for primary VMs. Each one's `vm.toml` chooses the transport, with none by default:
+
+```toml
+guest_services = "serial"   # or "vsock", or "none"
+```
+
+`backplaned` ignores the setting, with a warning, on a portable VM or the management VM, which uses the [control API](management-vm.md#control-api) instead.
+
+### Protocol
+
+Messages are framed as on every other Backplane link, a 4-byte little-endian length and then the [postcard](https://docs.rs/postcard) message, but carry no file descriptors. They are typed in `host/protocol/src/guest.rs`.
+
+| From | Message | Meaning |
+|---|---|---|
+| Guest | `Hello { protocol, agent, os }` | First on every link: the protocol version, the agent's name and version, and the guest's OS |
+| Host | `Welcome { protocol, vm }` | The answer to `Hello`, with the VM's id |
+| Host | `Heartbeat { seq }` | Sent every 2 seconds |
+| Guest | `Alive { seq }` | The answer to `Heartbeat`. A guest that has not answered by the next one is no longer responsive |
+| Guest | `SwitchTo { vm }` | **Switch to…**, as from the interrupt menu |
+| Guest | `OpenSettings` | **Settings**: show the management VM |
+| Host | `PowerButton` | The power button, for a responsive guest. Defined, not sent yet |
+| Host | `Displays` | The host's displays and their sizes. A placeholder for now |
+
+- `backplaned` drops a link that sends anything before `Hello`, or a frame it cannot decode, and connects to a serial port again after 2 seconds.
+- It acts on `SwitchTo` and `OpenSettings` only from the foreground VM.
+- Over a serial port neither side sees the other come and go, so an agent that hears nothing for 6 seconds, or cannot decode what arrives, discards what is waiting and says hello again. A `Hello` on a link that has one starts a new session.
+- The control API's VM list carries each guest's agent, OS and whether it is responsive, and the Environments page shows them as **Integration**.
+
+### Agents
+
+- Linux: a reference agent, `guest/linux/agent`, for trying the host side and as the model for the others. See [development](development.md#trying-guest-services).
+- Windows XP: later. A Win32 service talking to COM2, written in C or similar to run on XP, with the tray icon and Control Panel entry.
+
 ## USB pass-through
 
 - Host USB devices are attached to the guest's emulated EHCI controller through QEMU's `usb-host`.
@@ -39,7 +83,7 @@ A small program running inside a [primary VM](architecture.md#vm-classes), conne
 
 ## Serial
 
-Host serial ports can be passed through as QEMU character devices.
+Host serial ports can be passed through as QEMU character devices. A primary VM with [guest services](#transports) over serial has COM2 taken by them.
 
 ## Networking
 

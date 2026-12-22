@@ -12,6 +12,7 @@ use std::{
 mod control;
 mod devices;
 mod environments;
+mod guest;
 mod network;
 mod system;
 mod usb;
@@ -37,18 +38,21 @@ use crate::{
 };
 
 use self::{
-    control::Control, devices::Devices, environments::Environments, network::Network,
-    system::System, usb::Tracked,
+    control::Control, devices::Devices, environments::Environments, guest::Guests,
+    network::Network, system::System, usb::Tracked,
 };
+
+pub(crate) use self::guest::leave_out_cid_clashes;
 
 const SIGNALS: usize = 0;
 const DISPLAY_LISTENER: usize = 1;
 const CONTROL_LISTENER: usize = 2;
 const MANAGER_LISTENER: usize = 3;
 const USB: usize = 4;
+const GUEST_LISTENER: usize = 5;
 /// The running VMs come next, then the displayd connections, then the
-/// control API ones.
-const VMS: usize = 5;
+/// control API ones, then the guest services links.
+const VMS: usize = 6;
 
 /// The sockets `backplaned` serves.
 pub struct Sockets {
@@ -57,6 +61,8 @@ pub struct Sockets {
     pub controls: UnixListener,
     /// The control API for the management VM, on vsock.
     pub managers: OwnedFd,
+    /// Guest services links from guests set to vsock.
+    pub guests: OwnedFd,
 }
 
 pub struct State {
@@ -80,6 +86,7 @@ pub struct State {
     devices: Devices,
     system: System,
     network: Network,
+    guests: Guests,
 }
 
 impl State {
@@ -110,6 +117,7 @@ impl State {
             devices: Devices::default(),
             system: System::default(),
             network: Network::default(),
+            guests: Guests::default(),
         };
         state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
         state.adopt_usb();
@@ -165,20 +173,26 @@ impl State {
                 info!("signal received, exiting");
                 return Ok(());
             }
-            let vm_count = self.running.len();
-            let display_count = self.displays.len();
-            let vms_readable = readable.get(VMS..VMS + vm_count).unwrap_or_default();
+            let displays_start = VMS + self.running.len();
+            let controls_start = displays_start + self.displays.len();
+            let guests_start = controls_start + self.controls.len();
+            let vms_readable = readable.get(VMS..displays_start).unwrap_or_default();
             let displays_readable = readable
-                .get(VMS + vm_count..VMS + vm_count + display_count)
+                .get(displays_start..controls_start)
                 .unwrap_or_default();
             let controls_readable = readable
-                .get(VMS + vm_count + display_count..)
+                .get(controls_start..guests_start)
                 .unwrap_or_default();
+            let guests_readable = readable.get(guests_start..).unwrap_or_default();
 
             let actions = self.receive_actions(displays_readable);
+            let guest_requests = self.receive_guests(guests_readable);
             self.check_vms(vms_readable);
             for action in actions {
                 self.perform(action);
+            }
+            for (vm, request) in guest_requests {
+                self.perform_guest_request(&vm, request);
             }
             if is_readable(USB) {
                 self.handle_usb_events();
@@ -208,6 +222,9 @@ impl State {
             if is_readable(MANAGER_LISTENER) {
                 self.accept_managers(&sockets.managers)?;
             }
+            if is_readable(GUEST_LISTENER) {
+                self.accept_guests(&sockets.guests)?;
+            }
         }
     }
 
@@ -218,12 +235,14 @@ impl State {
             sockets.controls.as_fd(),
             sockets.managers.as_fd(),
             self.watcher.as_fd(),
+            sockets.guests.as_fd(),
         ];
         let mut fds: Vec<PollFd> = fixed
             .into_iter()
             .chain(self.running.iter().map(AsFd::as_fd))
             .chain(self.displays.iter().map(AsFd::as_fd))
             .chain(self.controls.iter().map(Control::as_fd))
+            .chain(self.guest_fds())
             .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
             .collect();
         let timeout = self.next_tick().map(|due| {
@@ -252,6 +271,7 @@ impl State {
             self.devices_next_tick(),
             self.system_next_tick(),
             self.network_next_tick(),
+            self.guests_next_tick(),
         ]
         .into_iter()
         .flatten()
@@ -263,6 +283,7 @@ impl State {
         self.devices_tick(now);
         self.system_tick(now);
         self.network_tick(now);
+        self.guests_tick(now);
     }
 
     fn running_rules(&self) -> Vec<Running<'_>> {
@@ -471,6 +492,7 @@ impl State {
 
     fn on_stopped(&mut self, stopped: &[String]) {
         self.release_usb(stopped);
+        self.guests_stopped(stopped);
         let primary_running = rules::running_primary(&self.running_rules()).is_some();
         let queued = self.queued.take_if(|_| !primary_running);
         if let Some(id) = &queued {

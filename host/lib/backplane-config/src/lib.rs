@@ -147,6 +147,19 @@ pub struct Audio {
     pub model: AudioModel,
 }
 
+/// How guest services inside a primary VM reach Backplane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuestServices {
+    #[default]
+    None,
+    /// virtio-vsock, for guests with a driver for it, such as Linux.
+    Vsock,
+    /// An emulated serial port, COM2, for guests with no vsock driver, such
+    /// as Windows XP.
+    Serial,
+}
+
 /// A VM's `vm.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,9 +183,25 @@ pub struct Definition {
     pub kernel: Option<Kernel>,
     pub network: Option<Network>,
     pub audio: Option<Audio>,
+    /// How guest services inside the VM reach Backplane. Only primary VMs
+    /// have them; see [`Definition::guest_link`].
+    #[serde(default)]
+    pub guest_services: GuestServices,
     /// Passed to QEMU as they are, after everything Backplane generates.
     #[serde(default)]
     pub extra_args: Vec<String>,
+}
+
+impl Definition {
+    /// How guest services reach Backplane: as set for a primary VM, and none
+    /// for any other.
+    #[must_use]
+    pub fn guest_link(&self) -> GuestServices {
+        match self.class {
+            Class::Primary => self.guest_services,
+            Class::Portable | Class::Management => GuestServices::None,
+        }
+    }
 }
 
 /// A VM as found on disk.
@@ -392,6 +421,41 @@ mod tests {
         };
         assert_eq!(id.to_string(), "0bda:0316");
         assert_eq!(id.to_string().parse::<UsbId>().ok(), Some(id));
+    }
+
+    #[test]
+    fn guest_links() {
+        let cases = [
+            ("primary", "", GuestServices::None),
+            (
+                "primary",
+                "guest_services = \"vsock\"",
+                GuestServices::Vsock,
+            ),
+            (
+                "primary",
+                "guest_services = \"serial\"",
+                GuestServices::Serial,
+            ),
+            ("primary", "guest_services = \"none\"", GuestServices::None),
+            (
+                "portable",
+                "guest_services = \"vsock\"",
+                GuestServices::None,
+            ),
+            (
+                "management",
+                "guest_services = \"serial\"",
+                GuestServices::None,
+            ),
+        ];
+        for (class, line, expected) in cases {
+            let text = format!("name = \"VM\"\nclass = \"{class}\"\nmemory = 512\n{line}");
+            let definition: Definition = toml::from_str(&text).expect("a definition");
+            assert_eq!(definition.guest_link(), expected, "{text}");
+        }
+        let text = "name = \"VM\"\nclass = \"primary\"\nmemory = 512\nguest_services = \"com\"";
+        assert!(toml::from_str::<Definition>(text).is_err());
     }
 
     #[test]
