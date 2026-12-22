@@ -23,7 +23,9 @@ There is no Backplane desktop to learn. Turn the computer on, and after a short 
 
 Backplane is for fun: old games, old programs, and the pleasure of a fast XP machine. It is not ready for production use, and has not been hardened against attack. Do not run a business on it, or trust it with anything you could not bear to lose or have stolen. [Staying safe](09-networking.md#staying-safe) has more.
 
-> **Note:** If you have read this far and still need Backplane in a production environment, we admire your spirit and have some questions. Please [get in touch with Rareș](https://github.com/itisrazza) to discuss licensing, support and the development of advanced enterprise features, such as security and updates.
+> **Note:** Need Backplane in a production environment? Are you sure? Have you had some water and a sit down?
+>
+> If the feeling persists, [get in touch with Rareș](https://github.com/itisrazza). For a reasonable sum, he will discuss licensing, rip out whatever your lawyers object to and put something else in the hole, and develop advanced enterprise features, such as security and updates.
 
 ## How to use this handbook
 
