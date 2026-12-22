@@ -19,6 +19,10 @@ There is no Backplane desktop to learn. Turn the computer on, and after a short 
 - Plug in a USB device and have it turn up in the environment, as it would on an ordinary computer.
 - Keep an old system behind the computer's network connection rather than directly on the network.
 
+## What it is not for
+
+Backplane is for fun: old games, old programs, and the pleasure of a fast XP machine. It is not ready for production use, and has not been hardened against attack. Do not run a business on it, or trust it with anything you could not bear to lose or have stolen. [Staying safe](09-networking.md#staying-safe) has more.
+
 ## How to use this handbook
 
 If you are new to Backplane, read [Before you begin](02-before-you-begin.md) and [Getting started](03-getting-started.md) in order. If you only read one more chapter, make it [The interrupt menu](05-interrupt-menu.md): it explains what the power button does now.
