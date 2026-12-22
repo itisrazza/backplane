@@ -89,7 +89,7 @@ To keep a device on the host, list it in `~/backplane.toml`:
 keep = ["8087:0a2b"]
 ```
 
-`target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running portable VM, and `backplanectl usb return <port>` gives it back to the primary VM.
+`target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running VM, and `backplanectl usb return <port>` sends it back to where the rules put it.
 
 `backplanectl` speaks the same [control API](management-vm.md#control-api) as the management VM, over the control socket. `backplanectl vm` lists the VMs, and its subcommands start, show and power them. `backplanectl watch` prints the updates the management VM would get, as they happen.
 

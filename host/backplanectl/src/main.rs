@@ -64,14 +64,15 @@ enum VmCommand {
 enum UsbCommand {
     /// List the host's USB devices and where each one is. The default.
     List,
-    /// Move a device from the primary VM to a running portable VM.
+    /// Move a device to a running VM, whatever the rules say. A hub takes
+    /// every device behind it.
     Redirect {
         /// The device's port, such as 1-8, as `usb list` shows it.
         device: String,
-        /// The portable VM's id.
+        /// The VM's id.
         vm: String,
     },
-    /// Return a redirected device to the primary VM.
+    /// Send a redirected device back to where the rules put it.
     Return {
         /// The device's port, such as 1-8.
         device: String,
@@ -272,7 +273,10 @@ fn table(header: &[&str], rows: &[Vec<String>]) -> String {
 
 fn location(device: &UsbEntry) -> String {
     match (&device.owner, device.attached, device.assignment) {
-        (Some(vm), true, Assignment::Redirected) => format!("{vm} (redirected)"),
+        (Some(vm), true, Assignment::Redirected) => match &device.through_hub {
+            Some(hub) => format!("{vm} (with hub {hub})"),
+            None => format!("{vm} (redirected)"),
+        },
         (Some(vm), true, _) => vm.clone(),
         (Some(vm), false, _) => format!("host (passing to {vm} failed)"),
         (None, _, Assignment::Hub) => "host (hub)".to_owned(),

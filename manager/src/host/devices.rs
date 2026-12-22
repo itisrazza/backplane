@@ -1,7 +1,7 @@
 //! The Devices page: the host's devices, where each is in use, and the rules for them.
 
 use backplane_protocol::control::{
-    Assignment, Request, UsbEntry,
+    Assignment, Request, UsbEntry, UsbKind,
     devices::{self, BuiltIn, Disk, DiskBus, Graphics, Input, InputBus, Rules, Sound},
 };
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
@@ -102,12 +102,10 @@ pub(super) fn show_usb(weak: &slint::Weak<Manager>, devices: Vec<UsbEntry>) {
         let rows: Vec<Device> = devices
             .iter()
             .map(|entry| {
-                let icon = match entry.assignment {
-                    Assignment::Hub => icons.get_usb_symbol(),
-                    Assignment::Input => icons.get_keyboard(),
-                    Assignment::Kept | Assignment::Primary | Assignment::Redirected => {
-                        icons.get_usb_plug()
-                    }
+                let icon = match entry.kind {
+                    UsbKind::RootHub | UsbKind::Hub => icons.get_usb_symbol(),
+                    UsbKind::Input => icons.get_keyboard(),
+                    UsbKind::Other => icons.get_usb_plug(),
                 };
                 usb_device(entry, entry.owner.as_deref().map(vm_name), icon)
             })
@@ -148,6 +146,13 @@ pub(super) fn describe(request: &devices::Request) -> String {
 fn usb_device(entry: &UsbEntry, owner: Option<String>, icon: Image) -> Device {
     let id = entry.id.to_string();
     let (status, status_note) = usb_status(entry, owner);
+    let rule = match entry.assignment {
+        Assignment::Redirected => format!(
+            "Redirected by hand; otherwise {}",
+            assignment_label(entry.rule).to_lowercase()
+        ),
+        assignment => assignment_label(assignment).to_owned(),
+    };
     Device {
         icon,
         name: entry
@@ -166,51 +171,70 @@ fn usb_device(entry: &UsbEntry, owner: Option<String>, icon: Image) -> Device {
             ],
             vec!["ID".to_owned(), id],
             vec!["Port".to_owned(), entry.device.clone()],
-            vec![
-                "Rule".to_owned(),
-                assignment_label(entry.assignment).to_owned(),
-            ],
+            vec!["Rule".to_owned(), rule],
         ]),
         port: entry.device.as_str().into(),
-        can_redirect: matches!(
-            entry.assignment,
-            Assignment::Primary | Assignment::Redirected
-        ),
-        redirected: entry.assignment == Assignment::Redirected,
+        can_redirect: entry.kind != UsbKind::RootHub,
+        redirected: entry.assignment == Assignment::Redirected && entry.through_hub.is_none(),
+        through_hub: entry.through_hub.clone().unwrap_or_default().into(),
+        home: home(entry.rule).into(),
+        warning: redirect_warning(entry).into(),
         ..Device::default()
     }
 }
 
 /// Where a USB device is in use, and why.
-fn usb_status(entry: &UsbEntry, owner: Option<String>) -> (String, &'static str) {
+fn usb_status(entry: &UsbEntry, owner: Option<String>) -> (String, String) {
     let kept = "Kept by the host".to_owned();
-    match (entry.assignment, owner, entry.attached) {
-        (Assignment::Hub, ..) => (kept, "Hubs stay on the host."),
-        (Assignment::Input, ..) => (
+    let note = str::to_owned;
+    match (entry.kind, entry.assignment, owner, entry.attached) {
+        (UsbKind::RootHub, ..) => (
             kept,
-            "Keyboards and mice stay on the host, which passes their input to the environment on screen.",
+            note(
+                "Part of the host's USB controller. Redirect the devices plugged into it one by one.",
+            ),
         ),
-        (Assignment::Kept, ..) => (kept, "The host settings keep it, under [usb] keep."),
-        (Assignment::Primary, None, _) => (
+        (UsbKind::Hub, Assignment::Redirected, Some(vm), _) => (
+            format!("Redirected to {vm}"),
+            format!("Everything plugged into it goes to {vm}, including devices plugged in later."),
+        ),
+        (UsbKind::Hub, ..) => (
+            kept,
+            note(
+                "Hubs stay on the host. Redirect it to send everything plugged into it to an environment.",
+            ),
+        ),
+        (_, Assignment::Input, ..) => (
+            kept,
+            note(
+                "Keyboards and mice stay on the host, which passes their input to the environment on screen. Redirect it to give it to one environment alone.",
+            ),
+        ),
+        (_, Assignment::Kept, ..) => (kept, note("The host settings keep it, under [usb] keep.")),
+        (_, Assignment::Hub, ..) => (kept, note("Hubs stay on the host.")),
+        (_, Assignment::Primary, None, _) => (
             "Not in use".to_owned(),
-            "It goes to the primary environment when one is running.",
+            note("It goes to the primary environment when one is running."),
         ),
-        (Assignment::Redirected, None, _) => (
+        (_, Assignment::Redirected, None, _) => (
             "Not in use".to_owned(),
-            "It goes to the portable environment it was redirected to when that is running.",
+            note("It goes to the environment it was redirected to when that is running."),
         ),
-        (_, Some(vm), false) => (
+        (_, _, Some(vm), false) => (
             format!("Could not be given to {vm}"),
-            "Passing it through failed. Backplane's log says why.",
+            note("Passing it through failed. Backplane's log says why."),
         ),
-        (Assignment::Primary, Some(vm), true) => (
+        (_, Assignment::Primary, Some(vm), true) => (
             format!("In use by {vm}"),
-            "Given to the running primary environment.",
+            note("Given to the running primary environment."),
         ),
-        (Assignment::Redirected, Some(vm), true) => (
-            format!("In use by {vm}"),
-            "Redirected to this portable environment by hand.",
-        ),
+        (_, Assignment::Redirected, Some(vm), true) => match &entry.through_hub {
+            Some(hub) => (
+                format!("In use by {vm}"),
+                format!("It goes with the hub at port {hub}, which is redirected to {vm}."),
+            ),
+            None => (format!("In use by {vm}"), note("Redirected to it by hand.")),
+        },
     }
 }
 
@@ -222,6 +246,41 @@ fn assignment_label(assignment: Assignment) -> &'static str {
         Assignment::Primary => "Primary environment",
         Assignment::Redirected => "Redirected by hand",
     }
+}
+
+/// Where a device the rules put at `rule` goes when it is returned.
+fn home(rule: Assignment) -> &'static str {
+    match rule {
+        Assignment::Primary => "Goes to the running primary environment",
+        Assignment::Hub | Assignment::Input | Assignment::Kept | Assignment::Redirected => {
+            "Kept by the host"
+        }
+    }
+}
+
+/// What redirecting the device costs, for the environment picker and the
+/// Assignment tab. Any device may lack a driver in an older guest.
+fn redirect_warning(entry: &UsbEntry) -> String {
+    let what = match entry.kind {
+        UsbKind::RootHub => return String::new(),
+        UsbKind::Hub => Some(
+            "Everything plugged into it goes too, keyboards and mice included, and anything plugged in later.",
+        ),
+        UsbKind::Input => Some(
+            "While an environment has it, the host cannot read it: it no longer works in Backplane's menus or in other environments.",
+        ),
+        UsbKind::Other => (entry.rule == Assignment::Kept)
+            .then_some("The host settings keep it on the host, which may need it."),
+    };
+    let speed = entry.super_speed.then_some(
+        "It is a USB 3 device, and environments get USB 2 ports: it runs slower, and some USB 3 devices do not work at all.",
+    );
+    let driver = "The environment needs its own driver for it, which older systems may not have.";
+    what.into_iter()
+        .chain(speed)
+        .chain(std::iter::once(driver))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The rules as the page lists them: ID, device, rule. Hubs, keyboards and
@@ -474,13 +533,26 @@ mod tests {
     };
 
     fn entry(assignment: Assignment, owner: Option<&str>, attached: bool) -> UsbEntry {
+        let kind = match assignment {
+            Assignment::Hub => UsbKind::Hub,
+            Assignment::Input => UsbKind::Input,
+            Assignment::Kept | Assignment::Primary | Assignment::Redirected => UsbKind::Other,
+        };
         UsbEntry {
             device: "1-8".to_owned(),
             id: ID,
             name: Some("Cruzer Blade".to_owned()),
+            kind,
             assignment,
+            rule: if assignment == Assignment::Redirected {
+                Assignment::Primary
+            } else {
+                assignment
+            },
+            through_hub: None,
             owner: owner.map(str::to_owned),
             attached,
+            super_speed: false,
         }
     }
 
@@ -498,7 +570,7 @@ mod tests {
                 None,
                 false,
                 "Kept by the host",
-                false,
+                true,
                 false,
             ),
             (
@@ -506,7 +578,7 @@ mod tests {
                 None,
                 false,
                 "Kept by the host",
-                false,
+                true,
                 false,
             ),
             (
@@ -514,7 +586,7 @@ mod tests {
                 None,
                 false,
                 "Kept by the host",
-                false,
+                true,
                 false,
             ),
             (Assignment::Primary, None, false, "Not in use", true, false),
@@ -553,6 +625,123 @@ mod tests {
             assert_eq!(device.can_redirect, can_redirect, "{assignment:?}");
             assert_eq!(device.redirected, redirected, "{assignment:?}");
             assert_eq!(device.port, "1-8");
+        }
+    }
+
+    #[test]
+    fn hubs_and_the_devices_behind_them() {
+        let hub = |kind, assignment, owner: Option<&str>| UsbEntry {
+            kind,
+            rule: Assignment::Hub,
+            ..entry(assignment, owner, owner.is_some())
+        };
+        let behind = UsbEntry {
+            device: "1-2.3".to_owned(),
+            through_hub: Some("1-2".to_owned()),
+            ..entry(Assignment::Redirected, Some("blank"), true)
+        };
+        let cases = [
+            (
+                "a root hub cannot be redirected",
+                hub(UsbKind::RootHub, Assignment::Hub, None),
+                "Kept by the host",
+                false,
+                false,
+            ),
+            (
+                "a hub can be",
+                hub(UsbKind::Hub, Assignment::Hub, None),
+                "Kept by the host",
+                true,
+                false,
+            ),
+            (
+                "a redirected hub says where its devices go",
+                hub(UsbKind::Hub, Assignment::Redirected, Some("Blank")),
+                "Redirected to Blank",
+                true,
+                true,
+            ),
+            (
+                "a device behind it is not redirected itself",
+                behind,
+                "In use by Blank",
+                true,
+                false,
+            ),
+        ];
+        for (name, entry, status, can_redirect, redirected) in cases {
+            let device = usb_device(
+                &entry,
+                entry.owner.as_ref().map(|_| "Blank".to_owned()),
+                Image::default(),
+            );
+            assert_eq!(device.status, status, "{name}");
+            assert_eq!(device.can_redirect, can_redirect, "{name}");
+            assert_eq!(device.redirected, redirected, "{name}");
+        }
+    }
+
+    #[test]
+    fn redirect_warnings() {
+        let driver =
+            "The environment needs its own driver for it, which older systems may not have.";
+        let cases = [
+            (
+                "a plain device needs a driver",
+                UsbKind::Other,
+                Assignment::Primary,
+                false,
+                vec![driver],
+            ),
+            (
+                "a kept device may be needed by the host",
+                UsbKind::Other,
+                Assignment::Kept,
+                false,
+                vec!["The host settings keep it on the host", driver],
+            ),
+            (
+                "input stops working on the host",
+                UsbKind::Input,
+                Assignment::Input,
+                false,
+                vec!["the host cannot read it", driver],
+            ),
+            (
+                "a hub takes everything behind it",
+                UsbKind::Hub,
+                Assignment::Hub,
+                false,
+                vec!["Everything plugged into it goes too", driver],
+            ),
+            (
+                "USB 3 falls back to USB 2",
+                UsbKind::Other,
+                Assignment::Primary,
+                true,
+                vec!["It is a USB 3 device", driver],
+            ),
+            (
+                "a root hub has none",
+                UsbKind::RootHub,
+                Assignment::Hub,
+                false,
+                vec![],
+            ),
+        ];
+        for (name, kind, rule, super_speed, parts) in cases {
+            let warning = redirect_warning(&UsbEntry {
+                kind,
+                rule,
+                super_speed,
+                ..entry(rule, None, false)
+            });
+            assert!(
+                parts.iter().all(|part| warning.contains(part)),
+                "{name}: {warning}"
+            );
+            assert_eq!(warning.is_empty(), parts.is_empty(), "{name}");
         }
     }
 

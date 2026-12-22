@@ -47,12 +47,14 @@ pub enum Request {
     },
     /// List the host's USB devices and where each one is.
     ListUsb,
-    /// Move a USB device, by its port path, to a running portable VM.
+    /// Move a USB device, by its port path, to a running VM other than the
+    /// management VM, whatever the rules say. A hub takes every device behind
+    /// it, including those plugged in later.
     Redirect {
         device: String,
         vm: String,
     },
-    /// Return a redirected USB device to the primary VM.
+    /// Send a redirected USB device back to where the rules put it.
     Return {
         device: String,
     },
@@ -109,12 +111,34 @@ pub struct UsbEntry {
     pub device: String,
     pub id: UsbId,
     pub name: Option<String>,
+    pub kind: UsbKind,
+    /// Where the device is, by the rules or by hand.
     pub assignment: Assignment,
+    /// Where the rules alone put it, and so where it goes when returned.
+    pub rule: Assignment,
+    /// The redirected hub it goes with, by port path, when it is redirected
+    /// only because it is behind one.
+    pub through_hub: Option<String>,
     /// The VM the device is meant to be in, if any.
     pub owner: Option<String>,
     /// Whether the device is passed through to `owner`. False when attaching
-    /// it failed.
+    /// it failed. A hub is never passed through itself, so for a redirected
+    /// hub this is true.
     pub attached: bool,
+    /// Whether it runs at USB 3 speeds. Guests get USB 2 controllers, where
+    /// it falls back to USB 2.
+    pub super_speed: bool,
+}
+
+/// What a USB device is, as far as the rules go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UsbKind {
+    /// Part of the host's USB controller; it cannot be redirected.
+    RootHub,
+    Hub,
+    /// Has a keyboard or mouse interface.
+    Input,
+    Other,
 }
 
 /// Why a USB device is where it is.
@@ -128,6 +152,6 @@ pub enum Assignment {
     Kept,
     /// Goes to the primary VM.
     Primary,
-    /// Redirected by hand to a portable VM.
+    /// Redirected by hand, itself or with the hub it is behind.
     Redirected,
 }

@@ -29,7 +29,7 @@ After the MVP, a short allowlist of keys the guest has no way to act on may be h
 
 ## USB keyboards and mice
 
-USB HID keyboards and mice are never passed through to a guest. They are handled by libinput like built-in devices, so they behave the same and follow the foreground VM when it changes.
+USB HID keyboards and mice stay on the host by default. They are handled by libinput like built-in devices, so they behave the same and follow the foreground VM when it changes. One can be [redirected by hand](guest-platform.md#usb-pass-through) to a single VM, such as a mouse with buttons only its guest driver understands; while it is, the host cannot read it.
 
 ## Power button
 

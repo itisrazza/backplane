@@ -11,14 +11,14 @@ use tracing::{error, info};
 use super::State;
 use crate::{
     rules,
-    usb::{self, Device, Event},
+    usb::{self, Device, Event, Kind},
 };
 
 /// A host USB device and where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tracked {
     pub device: Device,
-    /// The portable VM it was redirected to by hand.
+    /// The VM it was redirected to by hand.
     pub redirect: Option<String>,
     /// The VM it was last given to.
     pub owner: Option<String>,
@@ -45,13 +45,10 @@ pub enum RedirectError {
     NoVm { vm: String },
     #[error("VM {vm} is not running")]
     NotRunning { vm: String },
-    #[error("VM {vm} is {class:?}; devices are redirected only to portable VMs")]
-    NotPortable { vm: String, class: Class },
-    #[error("USB device {device} stays on the host ({assignment:?})")]
-    StaysOnHost {
-        device: String,
-        assignment: Assignment,
-    },
+    #[error("{vm} is the management VM, which takes no USB devices")]
+    Management { vm: String },
+    #[error("USB device {device} is a root hub, part of the host's USB controller")]
+    RootHub { device: String },
     #[error("USB device {device} is not redirected")]
     NotRedirected { device: String },
     #[error("failed to pass USB device {device} through to {vm}; see backplaned's log")]
@@ -60,8 +57,10 @@ pub enum RedirectError {
 
 impl State {
     /// Learns which devices the running VMs already hold, as they do when
-    /// backplaned restarts. A device held by a portable VM was redirected to
-    /// it. A VM holding a device that has gone lets it go.
+    /// backplaned restarts. A device held by a portable VM, or held against
+    /// the rules, was redirected to it. A VM holding a device that has gone
+    /// lets it go. Redirected hubs are forgotten: their devices are adopted
+    /// one by one.
     pub(super) fn adopt_usb(&mut self) {
         let held: Vec<(String, Vec<String>)> = self
             .running
@@ -74,6 +73,7 @@ impl State {
                 }
             })
             .collect();
+        let keep = self.keep.clone();
         for (id, ports) in held {
             let portable = self
                 .find(&id)
@@ -84,9 +84,11 @@ impl State {
                     continue;
                 };
                 info!(port, id, "VM already holds USB device");
+                let redirected =
+                    portable || usb::rule(&tracked.device, &keep) != Assignment::Primary;
                 tracked.owner = Some(id.clone());
                 tracked.attached = true;
-                tracked.redirect = portable.then(|| id.clone());
+                tracked.redirect = redirected.then(|| id.clone());
             }
         }
     }
@@ -141,7 +143,8 @@ impl State {
     }
 
     /// Forgets what the VMs that `stopped` held: QEMU let their devices go
-    /// as it exited. Devices redirected to them go back to the primary VM.
+    /// as it exited. Devices redirected to them go back to where the rules
+    /// put them.
     pub(super) fn release_usb(&mut self, stopped: &[String]) {
         let is_stopped = |vm: &Option<String>| vm.as_ref().is_some_and(|vm| stopped.contains(vm));
         for tracked in &mut self.usb {
@@ -162,10 +165,15 @@ impl State {
             .usb
             .iter()
             .filter_map(|tracked| {
-                let assignment =
-                    usb::assignment(&tracked.device, &self.keep, tracked.redirect.is_some());
-                let owner = usb::owner(assignment, primary.as_deref(), tracked.redirect.as_deref())
-                    .map(str::to_owned);
+                let redirect = self.redirect_of(tracked).map(|(vm, _)| vm);
+                let assignment = usb::assignment(&tracked.device, &self.keep, redirect.is_some());
+                let owner = usb::owner(
+                    tracked.device.kind,
+                    assignment,
+                    primary.as_deref(),
+                    redirect,
+                )
+                .map(str::to_owned);
                 (owner != tracked.owner).then(|| (tracked.device.port.clone(), owner))
             })
             .collect();
@@ -206,6 +214,21 @@ impl State {
         }
     }
 
+    /// Where `tracked` was redirected to, by itself or with the nearest
+    /// redirected hub it is behind, and that hub's port path in that case.
+    fn redirect_of<'a>(&'a self, tracked: &'a Tracked) -> Option<(&'a str, Option<&'a str>)> {
+        if let Some(vm) = &tracked.redirect {
+            return Some((vm, None));
+        }
+        usb::hubs_above(&tracked.device.port).find_map(|hub| {
+            self.usb
+                .iter()
+                .find(|above| above.device.port == hub)
+                .and_then(|above| above.redirect.as_deref())
+                .map(|vm| (vm, Some(hub)))
+        })
+    }
+
     fn tracked_mut(&mut self, port: &str) -> Option<&mut Tracked> {
         self.usb
             .iter_mut()
@@ -215,47 +238,54 @@ impl State {
     pub(super) fn usb_entries(&self) -> Vec<UsbEntry> {
         self.usb
             .iter()
-            .map(|tracked| UsbEntry {
-                device: tracked.device.port.clone(),
-                id: tracked.device.id,
-                name: tracked.device.name.clone(),
-                assignment: usb::assignment(
-                    &tracked.device,
-                    &self.keep,
-                    tracked.redirect.is_some(),
-                ),
-                owner: tracked.owner.clone(),
-                attached: tracked.attached,
+            .map(|tracked| {
+                let redirect = self.redirect_of(tracked);
+                let is_hub = matches!(tracked.device.kind, Kind::RootHub | Kind::Hub);
+                UsbEntry {
+                    device: tracked.device.port.clone(),
+                    id: tracked.device.id,
+                    name: tracked.device.name.clone(),
+                    kind: tracked.device.kind,
+                    assignment: usb::assignment(&tracked.device, &self.keep, redirect.is_some()),
+                    rule: usb::rule(&tracked.device, &self.keep),
+                    through_hub: redirect.and_then(|(_, hub)| hub).map(str::to_owned),
+                    owner: if is_hub {
+                        redirect.map(|(vm, _)| vm.to_owned())
+                    } else {
+                        tracked.owner.clone()
+                    },
+                    attached: if is_hub {
+                        redirect.is_some()
+                    } else {
+                        tracked.attached
+                    },
+                    super_speed: tracked.device.super_speed,
+                }
             })
             .collect()
     }
 
-    /// Moves `device` to the running portable VM `vm`.
+    /// Moves `device` to the running VM `vm`, whatever the rules say. A hub
+    /// takes the devices behind it.
     pub(super) fn redirect_usb(&mut self, device: &str, vm: &str) -> Result<(), RedirectError> {
         let class = self
             .find(vm)
             .map(|found| found.definition.class)
             .ok_or_else(|| RedirectError::NoVm { vm: vm.to_owned() })?;
-        if class != Class::Portable {
-            return Err(RedirectError::NotPortable {
-                vm: vm.to_owned(),
-                class,
-            });
+        if class == Class::Management {
+            return Err(RedirectError::Management { vm: vm.to_owned() });
         }
         if !self.is_running(vm) {
             return Err(RedirectError::NotRunning { vm: vm.to_owned() });
         }
-        let keep = self.keep.clone();
         let tracked = self
             .tracked_mut(device)
             .ok_or_else(|| RedirectError::NoDevice {
                 device: device.to_owned(),
             })?;
-        let assignment = usb::assignment(&tracked.device, &keep, false);
-        if assignment != Assignment::Primary {
-            return Err(RedirectError::StaysOnHost {
+        if tracked.device.kind == Kind::RootHub {
+            return Err(RedirectError::RootHub {
                 device: device.to_owned(),
-                assignment,
             });
         }
         tracked.redirect = Some(vm.to_owned());
@@ -264,7 +294,7 @@ impl State {
         self.attach_result(device)
     }
 
-    /// Returns a redirected `device` to the primary VM.
+    /// Sends a redirected `device` back to where the rules put it.
     pub(super) fn return_usb(&mut self, device: &str) -> Result<(), RedirectError> {
         let tracked = self
             .tracked_mut(device)
@@ -281,22 +311,28 @@ impl State {
         self.attach_result(device)
     }
 
-    /// Fails if `device` should be in a VM but passing it through failed.
+    /// Fails if `device`, or for a hub any device behind it, should be in a
+    /// VM but passing it through failed.
     fn attach_result(&self, device: &str) -> Result<(), RedirectError> {
-        let tracked = self
+        let behind = |tracked: &&Tracked| {
+            tracked.device.port == device
+                || usb::hubs_above(&tracked.device.port).any(|hub| hub == device)
+        };
+        let failed = self
             .usb
             .iter()
-            .find(|tracked| tracked.device.port == device);
-        match tracked {
-            Some(Tracked {
-                owner: Some(vm),
-                attached: false,
-                ..
-            }) => Err(RedirectError::AttachFailed {
-                device: device.to_owned(),
-                vm: vm.clone(),
-            }),
-            _ => Ok(()),
+            .filter(behind)
+            .find_map(|tracked| match tracked {
+                Tracked {
+                    owner: Some(vm),
+                    attached: false,
+                    ..
+                } => Some((tracked.device.port.clone(), vm.clone())),
+                _ => None,
+            });
+        match failed {
+            Some((device, vm)) => Err(RedirectError::AttachFailed { device, vm }),
+            None => Ok(()),
         }
     }
 }

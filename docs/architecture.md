@@ -46,7 +46,7 @@ The parent process of one QEMU instance. It launches QEMU, holds its QMP connect
 
 | | Primary VM | Portable VM | Management VM |
 |---|---|---|---|
-| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand from the primary VM | No |
+| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand | No |
 | Running at once | One at a time | Any number | One, started on demand |
 | Integration ([guest services](guest-platform.md#guest-services)) | Yes | No | Not applicable |
 | Outside access | Through the host | Through the management VM | The [control API](management-vm.md#control-api) only |

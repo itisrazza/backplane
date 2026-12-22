@@ -10,8 +10,10 @@ import { Navigation, Overlay } from "state.slint";
 export global DeviceCommands {
     /// The port path of the USB device the environment picker redirects.
     in-out property <string> redirecting;
-    /// What the environment picker says it is for.
+    /// What the environment picker says it is for, and what redirecting
+    /// costs.
     in-out property <string> picker-purpose: "Redirect [USB serial adapter] to";
+    in-out property <string> picker-warning: "The host settings keep it on the host, which may need it. The environment needs its own driver for it, which older systems may not have.";
     /// Redirect the USB device `redirecting` to the environment at this
     /// index of `Data.environments`.
     callback redirect(int);
@@ -22,6 +24,7 @@ export global DeviceCommands {
     public function choose-target(device: Device) {
         self.redirecting = device.port;
         self.picker-purpose = "Redirect \{device.name} to";
+        self.picker-warning = device.warning;
         Navigation.overlay = Overlay.environment-picker;
     }
 }
@@ -171,12 +174,8 @@ component AssignmentTab inherits VerticalLayout {
     spacing: 12px;
 
     RadioButton {
-        label: "Kept by the host";
-        checked: !root.device.can-redirect;
-    }
-    RadioButton {
-        label: "Goes to the running primary environment";
-        checked: root.device.can-redirect && !root.device.redirected;
+        label: root.device.home;
+        checked: !root.device.redirected && root.device.through-hub == "";
         clicked => {
             if root.device.redirected {
                 DeviceCommands.return-device(root.device.port);
@@ -184,8 +183,8 @@ component AssignmentTab inherits VerticalLayout {
         }
     }
     RadioButton {
-        label: "Redirected to a portable environment…";
-        checked: root.device.redirected;
+        label: "Redirected to an environment…";
+        checked: root.device.redirected || root.device.through-hub != "";
         clicked => {
             if root.device.can-redirect {
                 DeviceCommands.choose-target(root.device);
@@ -193,7 +192,7 @@ component AssignmentTab inherits VerticalLayout {
         }
     }
     InfoStrip {
-        text: root.device.can-redirect ? "Redirect it to a running portable environment, or return it to the primary one." : "Hubs, keyboards and mice, and the devices the assignment rules keep, stay on the host.";
+        text: !root.device.can-redirect ? "Part of the host's USB controller: it stays on the host. Redirect the devices plugged into it one by one." : root.device.through-hub != "" ? "It goes with the hub at port \{root.device.through-hub}. Return the hub to bring it back." : root.device.warning;
     }
 }
 
@@ -362,7 +361,7 @@ component AssignmentRules inherits VerticalLayout {
             selected <=> root.selected;
         }
         InfoStrip {
-            text: "To keep a device on the host, list its ID under [usb] keep in the host settings.";
+            text: "To keep a device on the host, list its ID under [usb] keep in the host settings. Any device but a root hub can also be redirected by hand.";
         }
     }
 }

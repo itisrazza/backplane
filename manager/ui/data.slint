@@ -88,10 +88,16 @@ export struct Device {
     second: [ListRow],
     note: string,
     /// For a USB device: its port path, which names it to the host, whether
-    /// it may be redirected to a portable environment, and whether it is.
+    /// it may be redirected, and whether it is by itself.
     port: string,
     can-redirect: bool,
     redirected: bool,
+    /// The redirected hub it goes with, by port path, if any.
+    through-hub: string,
+    /// Where the rules put it, and so where it goes when returned.
+    home: string,
+    /// What redirecting it costs.
+    warning: string,
 }
 
 export struct VirtualNetwork {

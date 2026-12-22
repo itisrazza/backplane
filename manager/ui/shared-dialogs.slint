@@ -120,6 +120,8 @@ export component FileDialog inherits SharedDialog {
 
 export component EnvironmentPickerDialog inherits Dialog {
     in property <string> purpose;
+    /// What choosing costs, shown as a warning when set.
+    in property <string> warning;
     in-out property <int> selected: 0;
     /// Choose was pressed, with the row at this index of
     /// `Data.environment-choices` selected.
@@ -139,7 +141,12 @@ export component EnvironmentPickerDialog inherits Dialog {
         Navigation.close-overlay();
     }
 
-    Text {
+    if root.warning != "": AlertBody {
+        kind: AlertKind.warning;
+        title: root.purpose;
+        text: root.warning;
+    }
+    if root.warning == "": Text {
         text: root.purpose;
     }
 

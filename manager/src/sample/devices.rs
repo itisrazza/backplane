@@ -55,6 +55,9 @@ fn usb_device(icon: Image, name: &str, class: &str) -> Device {
             &["Port", "Bus 1, port 3"],
         ]),
         can_redirect: true,
+        home: "Goes to the running primary environment".into(),
+        warning: "The environment needs its own driver for it, which older systems may not have."
+            .into(),
         ..Device::default()
     }
 }
