@@ -247,7 +247,6 @@ impl State {
     }
 
     /// Whether any client wants updates, so periodic work is worth doing.
-    #[allow(dead_code, reason = "for the pages' periodic updates")]
     pub(super) fn has_subscribers(&self) -> bool {
         self.controls.iter().any(|control| control.subscribed)
     }
