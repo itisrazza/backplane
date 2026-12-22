@@ -85,13 +85,14 @@ The browser is really running in Linux, so its downloads are saved there, and it
 
 > **Tip:** If this is too slow, or a program misbehaves, VNC is a simpler alternative. It shows the whole Linux desktop in one window. Or skip all of this, and use **Switch to…** to visit the Linux environment full screen.
 
-> **Caution:** What you type still passes through Windows XP, where a harmful program could read it. For banking and other important passwords, use **Switch to…** and type them in the Linux environment directly.
+> **Caution:** A modern browser does not make this a safe place for private things. What you type still passes through Windows XP, where a harmful program could read it. Do your banking and other sensitive work on a different device; see [Staying safe](#staying-safe).
 
 ## Staying safe
 
 Old operating systems no longer get security updates, and Windows XP has known faults that will never be fixed. Backplane helps by keeping an environment behind the computer's own connection, where others cannot reach in. It cannot protect you from what you open yourself.
 
-- Do your banking, email and everyday browsing on something newer, such as an up-to-date Linux environment.
+- Do your banking, email and other sensitive work on a modern computer or phone that is kept up to date and locked with a password or PIN. Do not use any environment on this computer for it, not even an up-to-date Linux one.
+- For everyday browsing, use that device too, or [a browser in a Linux environment](#using-a-modern-web-browser).
 - Only run programs you trust, from places you trust.
 - If an environment does not need the network, take its network card out: delete the `[network]` section from its `vm.toml`.
 - Keep backups. See [Backing up](07-environments.md#backing-up).
