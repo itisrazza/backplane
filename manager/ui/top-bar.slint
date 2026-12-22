@@ -1,6 +1,7 @@
 import { Cursors } from "cursors.slint";
 import { Theme, PixelText, Icon } from "theme.slint";
 import { Icons } from "icons.slint";
+import { Data } from "data.slint";
 
 export struct Page {
     icon: image,
@@ -177,7 +178,7 @@ export component TopBar inherits Rectangle {
                         root.status-clicked(StatusItem.volume);
                     }
                 }
-                StatusIcon {
+                if Data.has-battery: StatusIcon {
                     icon: Icons.battery-charging;
                     open: root.open-item == StatusItem.battery;
                     clicked => {

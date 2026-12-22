@@ -13,6 +13,8 @@ export global ActivityColors {
         { label: "Backplane", color: Theme.accent },
         { label: "Host kernel", color: Theme.warning },
     ];
+    /// The colours of the history charts' lines, in turn.
+    out property <[color]> lines: [Theme.selection, Theme.accent, Theme.warning, Theme.muted];
 }
 
 component Bars inherits HorizontalLayout {
@@ -349,11 +351,7 @@ component History inherits VerticalLayout {
     }
 
     Legend {
-        series: [
-            { label: "Windows XP", color: Theme.selection },
-            { label: "Management VM", color: Theme.accent },
-            { label: "Proxy VM", color: Theme.warning },
-        ];
+        series: Data.history-legend;
     }
 }
 
