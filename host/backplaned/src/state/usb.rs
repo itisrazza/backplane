@@ -173,6 +173,7 @@ impl State {
             self.move_usb(&port, owner);
         }
         self.publish_usb();
+        self.publish_device_rules();
     }
 
     fn move_usb(&mut self, port: &str, owner: Option<String>) {
