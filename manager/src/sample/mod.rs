@@ -83,18 +83,6 @@ pub fn show_sample(manager: &Manager) {
         &["Linux (2.6 era)", "pc · std · e1000 · AC97"],
         &["Other", "Set everything by hand"],
     ]));
-    data.set_disks(plain(&[
-        &["disk.qcow2", "IDE 0:0", "20 GiB"],
-        &["data.qcow2", "IDE 0:1", "8 GiB"],
-    ]));
-}
-
-/// Removes every environment, as on a new machine.
-pub fn clear_environments(manager: &Manager) {
-    let data = manager.global::<Data>();
-    data.set_environments(model(Vec::new()));
-    data.set_has_primary(false);
-    data.set_has_portable(false);
 }
 
 fn environments() -> Vec<Environment> {
@@ -107,21 +95,61 @@ fn environments() -> Vec<Environment> {
         icon: Image::default(),
         portable,
         running,
+        default: status.ends_with("Default"),
+        autostart: false,
         memory: "512 MiB".into(),
-        disk: "disk.qcow2 · IDE".into(),
+        disk: "disk.qcow2 · IDE 0:0 · 20 GiB, data.qcow2 · IDE 0:1 · 8 GiB".into(),
         cdrom: "Visual Studio 2008.iso".into(),
+        display: "Cirrus Logic GD5446".into(),
         network: "RTL8139".into(),
         audio: "Sound Blaster 16".into(),
+        integration: if running {
+            "Backplane Agent 0.1.0 on Windows XP, responsive"
+        } else {
+            "Guest services over COM2"
+        }
+        .into(),
+        clock: "Local time".into(),
         stopped: "[date], shut down by the guest".into(),
         ran_for: "[duration]".into(),
+        memory_mib: 512,
+        machine_index: 0,
+        display_index: 1,
+        network_index: 0,
+        disks: plain(&[
+            &[
+                "disk.qcow2",
+                "IDE 0:0",
+                "20 GiB",
+                "~/vm/windows-xp/disk.qcow2",
+            ],
+            &[
+                "data.qcow2",
+                "IDE 0:1",
+                "8 GiB",
+                "~/vm/windows-xp/data.qcow2",
+            ],
+        ]),
+        kernel_image: "".into(),
+        initrd: "".into(),
+        command_line: "".into(),
+        extra_args: "".into(),
     };
     vec![
         environment("Windows XP", "Running, Default", false, true),
         Environment {
             memory: "256 MiB".into(),
-            disk: "win2k.qcow2 · IDE".into(),
+            memory_mib: 256,
+            disk: "win2k.qcow2 · IDE 0:0 · 8 GiB".into(),
+            disks: plain(&[&[
+                "win2k.qcow2",
+                "IDE 0:0",
+                "8 GiB",
+                "~/vm/windows-2000/win2k.qcow2",
+            ]]),
             cdrom: "Empty".into(),
             network: "NE2000 (ISA)".into(),
+            network_index: 1,
             ..environment("Windows 2000", "Stopped", false, false)
         },
         environment("Windows 7", "Stopped", false, false),

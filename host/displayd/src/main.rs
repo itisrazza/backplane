@@ -23,7 +23,7 @@ use std::{
 
 use backplane_protocol::{
     Received,
-    display::{Update, VmEntry},
+    display::{Tray, Update, VmEntry},
 };
 use backplane_service::display_chain;
 use clap::Parser;
@@ -110,6 +110,8 @@ struct State {
     /// The id of the VM being shown, as `backplaned` named it.
     foreground: Option<String>,
     vms: Vec<VmEntry>,
+    /// The host's network, sound and battery, for the menu.
+    tray: Tray,
     control: Control,
 }
 
@@ -139,7 +141,8 @@ fn run(args: &Args) -> Result<(), Error> {
         guest: None,
         foreground: None,
         vms: Vec::new(),
-        control: Control::new(backplaned),
+        tray: Tray::default(),
+        control: Control::new(backplaned, display.screens().to_vec()),
     };
     let deadline = args.exit_after.map(|after| Instant::now() + after);
 
@@ -279,7 +282,7 @@ impl State {
         }
 
         info!("interrupt menu opened");
-        let opened = Menu::new(self.foreground.as_deref(), &self.vms);
+        let opened = Menu::new(self.foreground.as_deref(), &self.vms, &self.tray);
         self.screen.set_menu(Some(opened.view()));
         self.menu = Some(opened);
         let commands = self.router.release_all();
@@ -309,6 +312,10 @@ impl State {
             Outcome::Close => self.close_menu(),
             Outcome::Run(action) => {
                 self.close_menu();
+                self.control.send(&action);
+            }
+            Outcome::Apply(action) => {
+                self.screen.set_menu(Some(open.view()));
                 self.control.send(&action);
             }
         }
@@ -342,6 +349,10 @@ impl State {
             (Update::Vms { vms }, _) => {
                 info!(count = vms.len(), "VM list updated");
                 self.vms = vms;
+            }
+            (Update::Tray(tray), _) => {
+                debug!(?tray, "tray updated");
+                self.tray = tray;
             }
         }
         Ok(())

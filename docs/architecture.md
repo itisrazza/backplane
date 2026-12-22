@@ -5,16 +5,14 @@
 The host services live in `host/`.
 
 ```
-supervisord ─── starts and restarts host services
+systemd ─────── starts and restarts host services
   ├── displayd ─── KMS, libinput, splash, interrupt menu
   ├── backplaned ─ VM definitions, VM class rules, device policy, control API
   └── vm ───────── one per running VM, parent of its QEMU instance
         └── QEMU
 ```
 
-### supervisord
-
-The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail. On the final host OS it may run as PID 1 in place of the distribution's init. Until the host moves off NixOS, systemd units run the services instead.
+The [host OS](host-os.md) is NixOS. Its systemd starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail.
 
 ### backplaned
 
@@ -46,7 +44,7 @@ The parent process of one QEMU instance. It launches QEMU, holds its QMP connect
 
 | | Primary VM | Portable VM | Management VM |
 |---|---|---|---|
-| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand from the primary VM | No |
+| Pass-through (USB, serial, Bluetooth) | Yes | Only devices redirected to it by hand | No |
 | Running at once | One at a time | Any number | One, started on demand |
 | Integration ([guest services](guest-platform.md#guest-services)) | Yes | No | Not applicable |
 | Outside access | Through the host | Through the management VM | The [control API](management-vm.md#control-api) only |
@@ -60,15 +58,15 @@ The [management VM](management-vm.md) is part of Backplane itself. It is the onl
 
 ## Failure isolation
 
-- If `displayd` crashes, VMs keep running. `supervisord` restarts it and it reattaches to each VM's D-Bus display.
+- If `displayd` crashes, VMs keep running. systemd restarts it and it reattaches to each VM's D-Bus display.
 - If `backplaned` crashes, VMs keep running under their `vm` processes. `backplaned` reconnects to them when it restarts, and shows the primary VM.
 - `displayd` handles pixels and input events, and nothing else. Policy lives in one place, `backplaned`.
 
 ## Boot sequence
 
 1. Firmware loads the host kernel, booting quietly with no console output.
-2. `supervisord` starts `displayd`, which takes KMS and draws the splash.
-3. `supervisord` starts `backplaned`, which starts the default primary VM and the autostart portable VMs.
+2. systemd starts `displayd`, which takes KMS and draws the splash.
+3. systemd starts `backplaned`, which starts the default primary VM and the autostart portable VMs.
 4. `displayd` keeps the splash up until the guest produces its first frame, then cuts over.
 
 From this point the only visible difference from native hardware is the splash in step 2.
@@ -86,10 +84,11 @@ When the foreground VM shuts down, the primary VM is shown if it is running, oth
 | backplaned ↔ vm | Local socket | Lifecycle, device assignment, state reports |
 | vm ↔ QEMU | QMP | Lifecycle, device hot-plug, ACPI events |
 | displayd ↔ QEMU | D-Bus display (peer-to-peer) | Scanouts, damage, keyboard and pointer input |
-| displayd ↔ backplaned | Local socket | VM list, foreground changes, menu actions |
+| displayd ↔ backplaned | Local socket | Screens, VM list, foreground changes, menu actions |
 | Management VM ↔ backplaned | virtio-vsock | [Control API](management-vm.md#control-api) |
+| Guest agent ↔ backplaned | virtio-vsock, or an emulated serial port through QEMU | [Guest services](guest-platform.md#guest-services) |
 | backplanectl ↔ backplaned | Local socket | The same control API, for development and scripting |
 
-Every socket carries [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services and the management VM. On the local sockets, file descriptors, such as a guest's display connection, are passed alongside them.
+Every socket carries [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services and the management VM. On the local sockets, file descriptors, such as a guest's display connection, are passed alongside them. Guest services links carry none.
 
 The management VM's API is the main security boundary: it is small and typed, with no generic command execution or file access.

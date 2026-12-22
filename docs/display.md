@@ -21,6 +21,8 @@ For 2D guests `displayd` copies the damaged regions into a dumb buffer and page-
 A guest running below the panel's native resolution looks like a VM, whether it is scaled or letterboxed. The guest must run at the panel's native mode.
 
 - QEMU's `VGA` and `bochs-display` devices accept custom `xres` and `yres`.
+- `displayd` tells `backplaned` about every display connector when it connects: whether it is the built-in panel, its modes, its physical size, and which one it draws on. `backplaned` keeps the size of that screen in `$XDG_RUNTIME_DIR/backplane/screen` (`WIDTHxHEIGHT`) and shows the screens on the management VM's Display page.
+- `vm` gives virtio-gpu guests, the management VM among them, that size as `xres` and `yres`, which they see as their preferred mode, so the management VM fills the screen. A VM started before `displayd` has reported gets QEMU's default of 1280×800.
 - XP needs a display driver that offers that mode. The expected end state is a small XP display miniport driver of our own, which is also the starting point for acceleration.
 - Until then, scaling with a KMS plane is an acceptable stopgap.
 

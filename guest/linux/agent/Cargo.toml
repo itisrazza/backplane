@@ -1,0 +1,17 @@
+[package]
+name = "backplane-agent"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+backplane-protocol = { path = "../../../host/protocol" }
+backplane-service = { path = "../../../host/lib/backplane-service" }
+clap = { version = "4.6.10", features = ["derive"] }
+rustix = { version = "1.1.6", features = ["event", "fs", "system", "termios"] }
+thiserror = "2.0.21"
+tracing = "0.1.45"
+
+[lints]
+workspace = true

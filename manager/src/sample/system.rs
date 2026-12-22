@@ -28,6 +28,13 @@ pub fn show(data: &Data) {
         &["KVM", "Available, Intel VT-x"],
         &["Up", "3 hours 12 minutes"],
     ]));
+    data.set_screens(plain(&[
+        &[
+            "eDP-1",
+            "Built-in panel, 1366×768 at 60 Hz, 309×174 mm, in use",
+        ],
+        &["HDMI-A-1", "Nothing connected"],
+    ]));
     storage(data);
     data.set_date_long("Tuesday 22 December 2026, 21:38".into());
     data.set_events(plain(&[
@@ -39,8 +46,8 @@ pub fn show(data: &Data) {
     ]));
     data.set_event_log(
         "18:55:03 displayd: lost DRM master\n\
-         18:55:03 supervisord: displayd exited (signal 11)\n\
-         18:55:04 supervisord: restarting displayd\n\
+         18:55:03 systemd: displayd exited (signal 11)\n\
+         18:55:04 systemd: restarting displayd\n\
          18:55:04 displayd: reattached to 3 displays"
             .into(),
     );
@@ -104,7 +111,7 @@ fn activity(data: &Data) {
         ),
         group("Proxy VM", false, ["Running", "2.1", "256M", "0", "3K/s"]),
         group("Backplane", true, ["", "3.6", "68M", "8K/s", "0"]),
-        process("supervisord", 1, ["Sleeping", "0.0", "4M", "0", "0"]),
+        process("systemd", 1, ["Sleeping", "0.0", "4M", "0", "0"]),
         process("displayd", 1, ["Running", "3.1", "42M", "0", "0"]),
         process("backplaned", 1, ["Sleeping", "0.5", "22M", "8K/s", "0"]),
     ]));
@@ -136,6 +143,16 @@ fn history(data: &Data) {
         line(SELECTION, |t| 82.0 + 0.04 * t),
         line(ACCENT, |_| 45.0),
         line(WARNING, |_| 41.0),
+    ]));
+    let legend = |label: &str, color| Series {
+        label: label.into(),
+        color,
+        share: 0.0,
+    };
+    data.set_history_legend(model(vec![
+        legend("Windows XP", SELECTION),
+        legend("Management VM", ACCENT),
+        legend("Proxy VM", WARNING),
     ]));
     data.set_memory_total("7.6G".into());
     data.set_memory_half("3.8G".into());

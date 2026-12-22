@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use backplane_protocol::display as protocol;
 use drm::{
     Device as _, DriverCapability,
     buffer::DrmFourcc,
@@ -88,6 +89,8 @@ struct Output {
 pub struct Display {
     card: Card,
     output: Output,
+    /// Every connector, as `backplaned` is told about them.
+    screens: Vec<protocol::Output>,
     buffers: [Buffer; 2],
     front: usize,
     mode_set: bool,
@@ -125,7 +128,17 @@ impl Display {
         let resources = card
             .resource_handles()
             .map_err(drm_error("get resource handles"))?;
-        let output = find_output(&card, &resources, path)?;
+        let connectors: Vec<connector::Info> = resources
+            .connectors()
+            .iter()
+            .map(|&handle| card.get_connector(handle, true))
+            .collect::<Result<_, _>>()
+            .map_err(drm_error("get connector"))?;
+        let output = find_output(&card, &resources, &connectors, path)?;
+        let screens = connectors
+            .iter()
+            .map(|info| describe(info, &output))
+            .collect();
         let saved_crtc = card
             .get_crtc(output.crtc)
             .map_err(drm_error("get current CRTC state"))?;
@@ -147,12 +160,18 @@ impl Display {
         Ok(Self {
             card,
             output,
+            screens,
             buffers,
             front: 0,
             mode_set: false,
             flip_pending: false,
             saved_crtc,
         })
+    }
+
+    /// Every connector of the card, and which one is drawn on.
+    pub fn screens(&self) -> &[protocol::Output] {
+        &self.screens
     }
 
     pub fn is_flip_pending(&self) -> bool {
@@ -293,15 +312,39 @@ fn preferred_mode(info: &connector::Info) -> Option<Mode> {
         .copied()
 }
 
-/// Picks a connected connector, preferring the laptop's internal panel.
-fn find_output(card: &Card, resources: &ResourceHandles, path: &Path) -> Result<Output, Error> {
-    let connectors: Vec<connector::Info> = resources
-        .connectors()
-        .iter()
-        .map(|&handle| card.get_connector(handle, true))
-        .collect::<Result<_, _>>()
-        .map_err(drm_error("get connector"))?;
+/// A connector as `backplaned` is told about it.
+fn describe(info: &connector::Info, output: &Output) -> protocol::Output {
+    let in_use = info.handle() == output.connector;
+    protocol::Output {
+        name: connector_name(info),
+        internal: is_internal(info),
+        connected: info.state() == connector::State::Connected,
+        in_use,
+        size_mm: info
+            .size()
+            .filter(|&(width, height)| width > 0 && height > 0),
+        modes: info.modes().iter().map(describe_mode).collect(),
+        current: in_use.then(|| describe_mode(&output.mode)),
+    }
+}
 
+fn describe_mode(mode: &Mode) -> protocol::Mode {
+    let (width, height) = mode.size();
+    protocol::Mode {
+        width,
+        height,
+        refresh: mode.vrefresh(),
+        preferred: mode.mode_type().contains(ModeTypeFlags::PREFERRED),
+    }
+}
+
+/// Picks a connected connector, preferring the laptop's internal panel.
+fn find_output(
+    card: &Card,
+    resources: &ResourceHandles,
+    connectors: &[connector::Info],
+    path: &Path,
+) -> Result<Output, Error> {
     let connector = connectors
         .iter()
         .filter(|info| info.state() == connector::State::Connected)

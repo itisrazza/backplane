@@ -3,7 +3,7 @@ import { Icons } from "icons.slint";
 import { BevelButton, PageHeader, PropertyTabs, SettingsFooter, Sunken } from "widgets.slint";
 import { CheckBox, RadioButton, Dropdown, Field, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
 import { ListView, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
-import { Data, VirtualNetwork, TopologyKind } from "data.slint";
+import { Data, NetworkAdapter, VirtualNetwork, TopologyKind } from "data.slint";
 import { Navigation, Overlay } from "state.slint";
 import { Topology } from "topology.slint";
 
@@ -146,7 +146,7 @@ component Overview inherits VerticalLayout {
             rows: Data.environment-routes;
         }
         InfoStrip {
-            text: "The host firewalls environments by default.";
+            text: "Each environment has a NAT network of its own; nothing outside can reach in.";
         }
     }
 }
@@ -218,6 +218,19 @@ component TopologyPage inherits VerticalLayout {
     }
 }
 
+/// An interface's properties, under its name.
+component AdapterBox inherits GroupBox {
+    in property <NetworkAdapter> adapter;
+
+    title: root.adapter.name;
+
+    for row in root.adapter.details: ValueRow {
+        label: row.cells[0];
+        value: row.cells[1];
+        label-width: 72px;
+    }
+}
+
 component WifiPage inherits VerticalLayout {
     in-out property <int> selected: 0;
     property <string> name: root.selected >= 0 && root.selected < Data.wifi-networks.length ? Data.wifi-networks[root.selected].cells[0] : "";
@@ -265,7 +278,7 @@ component WifiPage inherits VerticalLayout {
                 label: "Properties";
             }
         }
-        GroupBox {
+        if root.name != "": GroupBox {
             title: root.name;
 
             CheckBox {
@@ -286,30 +299,26 @@ component WifiPage inherits VerticalLayout {
                 label-width: 72px;
             }
         }
+        if root.name == "": VerticalLayout {
+            spacing: 12px;
+
+            for adapter in Data.wifi-adapters: AdapterBox {
+                adapter: adapter;
+            }
+        }
     }
 }
 
 component EthernetPage inherits VerticalLayout {
     PageHeader {
         title: "Ethernet";
-        subtitle: "[eth0] · Not connected";
+        subtitle: Data.ethernet-summary;
         commands: false;
     }
 
     Body {
-        GroupBox {
-            title: "Connection";
-
-            ValueRow {
-                label: "State";
-                value: "No cable";
-                label-width: 72px;
-            }
-            ValueRow {
-                label: "Address";
-                value: "Automatic (DHCP)";
-                label-width: 72px;
-            }
+        for adapter in Data.ethernet-adapters: AdapterBox {
+            adapter: adapter;
         }
     }
 }

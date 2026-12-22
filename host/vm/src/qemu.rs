@@ -21,13 +21,51 @@ pub fn program(machine: Machine) -> &'static str {
     }
 }
 
+/// The size of the host's screen, which virtio-gpu guests are offered as
+/// their preferred mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub width: u16,
+    pub height: u16,
+}
+
+impl Screen {
+    /// Reads `WIDTHxHEIGHT`, as `backplaned` writes it.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (width, height) = text.trim().split_once('x')?;
+        Some(Self {
+            width: width.parse().ok().filter(|&width| width > 0)?,
+            height: height.parse().ok().filter(|&height| height > 0)?,
+        })
+    }
+}
+
+/// How the guest's agent reaches `backplaned`, resolved from the VM's
+/// definition and id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestLink<'a> {
+    None,
+    Vsock {
+        cid: u32,
+    },
+    /// A serial port whose other end is a socket QEMU serves at `socket`.
+    Serial {
+        socket: &'a Path,
+    },
+}
+
 /// QEMU's arguments for `definition`, with its QMP server at `qmp`.
-pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
+pub fn args(
+    definition: &Definition,
+    qmp: &Path,
+    screen: Option<Screen>,
+    guest: GuestLink,
+) -> Vec<OsString> {
     [
         vec![os("-name"), escape(OsStr::new(&definition.name))],
         strings(&["-enable-kvm", "-M", machine(definition.machine)]),
         vec![os("-m"), OsString::from(definition.memory.to_string())],
-        display(definition.display),
+        display(definition.display, screen),
         strings(&["-display", "dbus,p2p=yes"]),
         vec![os("-qmp"), qmp_server(qmp)],
         usb(),
@@ -35,8 +73,13 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         definition.disks.iter().flat_map(disk).collect(),
         definition.kernel.as_ref().map(kernel).unwrap_or_default(),
         network(definition.network.as_ref()),
-        definition.audio.as_ref().map(audio).unwrap_or_default(),
+        definition
+            .audio
+            .as_ref()
+            .map(|settings| audio(settings, &definition.name))
+            .unwrap_or_default(),
         management(definition.class),
+        guest_services(guest),
         definition.extra_args.iter().map(OsString::from).collect(),
     ]
     .concat()
@@ -79,12 +122,23 @@ fn machine(machine: Machine) -> &'static str {
     }
 }
 
-fn display(display: Display) -> Vec<OsString> {
+fn display(display: Display, screen: Option<Screen>) -> Vec<OsString> {
     match display {
         Display::Std => strings(&["-vga", "std"]),
         Display::Cirrus => strings(&["-vga", "cirrus"]),
         Display::Bochs => strings(&["-vga", "none", "-device", "bochs-display"]),
-        Display::VirtioGpu => strings(&["-vga", "none", "-device", "virtio-gpu-pci"]),
+        Display::VirtioGpu => {
+            let device = screen.map_or_else(
+                || "virtio-gpu-pci".to_owned(),
+                |screen| {
+                    format!(
+                        "virtio-gpu-pci,xres={},yres={}",
+                        screen.width, screen.height
+                    )
+                },
+            );
+            [strings(&["-vga", "none", "-device"]), vec![os(&device)]].concat()
+        }
     }
 }
 
@@ -129,6 +183,28 @@ fn management(class: Class) -> Vec<OsString> {
         .map(os)
         .to_vec(),
         Class::Primary | Class::Portable => Vec::new(),
+    }
+}
+
+/// The serial port is COM2, leaving COM1 for whatever else the guest uses it
+/// for.
+fn guest_services(guest: GuestLink) -> Vec<OsString> {
+    match guest {
+        GuestLink::None => Vec::new(),
+        GuestLink::Vsock { cid } => vec![
+            os("-device"),
+            OsString::from(format!("vhost-vsock-pci,guest-cid={cid}")),
+        ],
+        GuestLink::Serial { socket } => vec![
+            os("-chardev"),
+            joined(&[
+                OsStr::new("socket,id=guest,path="),
+                &escape(socket.as_os_str()),
+                OsStr::new(",server=on,wait=off"),
+            ]),
+            os("-device"),
+            os("isa-serial,chardev=guest,index=1"),
+        ],
     }
 }
 
@@ -184,19 +260,110 @@ fn network(network: Option<&Network>) -> Vec<OsString> {
 
 // TODO: send guest audio to the host's sound device. How several VMs share it
 // is an open question, so for now the guest gets a sound card and silence.
-fn audio(audio: &Audio) -> Vec<OsString> {
+/// The guest's sound goes to the host's `PipeWire`, as a stream named after
+/// the VM, so the host's volume applies to it.
+fn audio(audio: &Audio, name: &str) -> Vec<OsString> {
     let device = match audio.model {
         AudioModel::Sb16 => "sb16,audiodev=snd",
         AudioModel::Ac97 => "AC97,audiodev=snd",
     };
-    strings(&["-audiodev", "none,id=snd", "-device", device])
+    let backend = joined(&[
+        OsStr::new("pipewire,id=snd,out.stream-name="),
+        &escape(OsStr::new(name)),
+    ]);
+    [
+        vec![os("-audiodev"), backend],
+        strings(&["-device", device]),
+    ]
+    .concat()
 }
 
 #[cfg(test)]
 mod tests {
-    use backplane_config::Class;
+    use std::path::Path;
 
-    use super::management;
+    use backplane_config::{Class, Display};
+
+    use super::{Audio, AudioModel, GuestLink, Screen, audio, display, guest_services, management};
+
+    #[test]
+    fn screen_sizes() {
+        let cases = [
+            ("1366x768", Some((1366, 768))),
+            ("1920x1080\n", Some((1920, 1080))),
+            ("0x768", None),
+            ("1366", None),
+            ("1366x", None),
+            ("wide x tall", None),
+            ("", None),
+        ];
+        for (text, expected) in cases {
+            let parsed = Screen::parse(text).map(|screen| (screen.width, screen.height));
+            assert_eq!(parsed, expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn only_virtio_gpu_takes_the_screen_size() {
+        let screen = Some(Screen {
+            width: 1366,
+            height: 768,
+        });
+        let cases = [
+            (
+                Display::VirtioGpu,
+                screen,
+                "virtio-gpu-pci,xres=1366,yres=768",
+            ),
+            (Display::VirtioGpu, None, "virtio-gpu-pci"),
+            (Display::Bochs, screen, "bochs-display"),
+        ];
+        for (kind, screen, device) in cases {
+            let args = display(kind, screen);
+            assert_eq!(args.last().unwrap(), device, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn audio_goes_to_pipewire() {
+        let settings = Audio {
+            model: AudioModel::Ac97,
+        };
+        assert_eq!(
+            audio(&settings, "Windows XP, SP3"),
+            [
+                "-audiodev",
+                "pipewire,id=snd,out.stream-name=Windows XP,, SP3",
+                "-device",
+                "AC97,audiodev=snd",
+            ]
+        );
+    }
+
+    #[test]
+    fn guest_services_devices() {
+        let cases = [
+            (GuestLink::None, vec![]),
+            (
+                GuestLink::Vsock { cid: 70000 },
+                vec!["-device", "vhost-vsock-pci,guest-cid=70000"],
+            ),
+            (
+                GuestLink::Serial {
+                    socket: Path::new("/run/user/1000/backplane/vm/a,b.guest"),
+                },
+                vec![
+                    "-chardev",
+                    "socket,id=guest,path=/run/user/1000/backplane/vm/a,,b.guest,server=on,wait=off",
+                    "-device",
+                    "isa-serial,chardev=guest,index=1",
+                ],
+            ),
+        ];
+        for (guest, expected) in cases {
+            assert_eq!(guest_services(guest), expected, "{guest:?}");
+        }
+    }
 
     #[test]
     fn only_the_management_vm_gets_vsock_and_virtio_input() {

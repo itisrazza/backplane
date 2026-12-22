@@ -3,8 +3,8 @@
 mod host;
 mod sample;
 
-pub use host::connect as connect_to_host;
-pub use sample::{clear_environments, show_sample};
+pub use host::{clear_live, connect as connect_to_host};
+pub use sample::show_sample;
 
 slint::include_modules!();
 

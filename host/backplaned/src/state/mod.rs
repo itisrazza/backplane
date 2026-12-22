@@ -6,20 +6,27 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
+    time::Instant,
 };
 
 mod control;
+mod devices;
+mod environments;
+mod guest;
+mod network;
+mod system;
+mod tray;
 mod usb;
 
 use backplane_config::{UsbId, Vm};
 use backplane_protocol::{
     self as protocol, Connection,
-    display::{Action, Update, VmEntry},
+    display::{Action, Report, Update, VmEntry},
     vm::Request,
 };
 use backplane_service::display_chain;
 use rustix::{
-    event::{PollFd, PollFlags, poll},
+    event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
 };
 use tracing::{error, info, warn};
@@ -31,16 +38,22 @@ use crate::{
     vm::RunningVm,
 };
 
-use self::{control::Control, usb::Tracked};
+use self::{
+    control::Control, devices::Devices, environments::Environments, guest::Guests,
+    network::Network, system::System, tray::Tray, usb::Tracked,
+};
+
+pub(crate) use self::guest::leave_out_cid_clashes;
 
 const SIGNALS: usize = 0;
 const DISPLAY_LISTENER: usize = 1;
 const CONTROL_LISTENER: usize = 2;
 const MANAGER_LISTENER: usize = 3;
 const USB: usize = 4;
+const GUEST_LISTENER: usize = 5;
 /// The running VMs come next, then the displayd connections, then the
-/// control API ones.
-const VMS: usize = 5;
+/// control API ones, then the guest services links.
+const VMS: usize = 6;
 
 /// The sockets `backplaned` serves.
 pub struct Sockets {
@@ -49,6 +62,8 @@ pub struct Sockets {
     pub controls: UnixListener,
     /// The control API for the management VM, on vsock.
     pub managers: OwnedFd,
+    /// Guest services links from guests set to vsock.
+    pub guests: OwnedFd,
 }
 
 pub struct State {
@@ -67,6 +82,22 @@ pub struct State {
     watcher: Watcher,
     usb: Vec<Tracked>,
     power_off_when_idle: bool,
+    /// What each page of the control API keeps.
+    environments: Environments,
+    devices: Devices,
+    system: System,
+    network: Network,
+    guests: Guests,
+    tray: Tray,
+    /// What to do with the host once every VM has shut down, when the menu
+    /// asked for it.
+    host_power: Option<HostPower>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostPower {
+    PowerOff,
+    Reboot,
 }
 
 impl State {
@@ -93,6 +124,13 @@ impl State {
             watcher,
             usb: devices.into_iter().map(Tracked::new).collect(),
             power_off_when_idle,
+            environments: Environments::default(),
+            devices: Devices::default(),
+            system: System::default(),
+            network: Network::default(),
+            guests: Guests::default(),
+            tray: Tray::default(),
+            host_power: None,
         };
         state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
         state.adopt_usb();
@@ -148,25 +186,32 @@ impl State {
                 info!("signal received, exiting");
                 return Ok(());
             }
-            let vm_count = self.running.len();
-            let display_count = self.displays.len();
-            let vms_readable = readable.get(VMS..VMS + vm_count).unwrap_or_default();
+            let displays_start = VMS + self.running.len();
+            let controls_start = displays_start + self.displays.len();
+            let guests_start = controls_start + self.controls.len();
+            let vms_readable = readable.get(VMS..displays_start).unwrap_or_default();
             let displays_readable = readable
-                .get(VMS + vm_count..VMS + vm_count + display_count)
+                .get(displays_start..controls_start)
                 .unwrap_or_default();
             let controls_readable = readable
-                .get(VMS + vm_count + display_count..)
+                .get(controls_start..guests_start)
                 .unwrap_or_default();
+            let guests_readable = readable.get(guests_start..).unwrap_or_default();
 
             let actions = self.receive_actions(displays_readable);
+            let guest_requests = self.receive_guests(guests_readable);
             self.check_vms(vms_readable);
             for action in actions {
                 self.perform(action);
+            }
+            for (vm, request) in guest_requests {
+                self.perform_guest_request(&vm, request);
             }
             if is_readable(USB) {
                 self.handle_usb_events();
             }
             self.serve_controls(controls_readable);
+            self.tick();
 
             // New connections come last, so the indices above still match.
             if is_readable(DISPLAY_LISTENER) {
@@ -190,6 +235,9 @@ impl State {
             if is_readable(MANAGER_LISTENER) {
                 self.accept_managers(&sockets.managers)?;
             }
+            if is_readable(GUEST_LISTENER) {
+                self.accept_guests(&sockets.guests)?;
+            }
         }
     }
 
@@ -200,15 +248,24 @@ impl State {
             sockets.controls.as_fd(),
             sockets.managers.as_fd(),
             self.watcher.as_fd(),
+            sockets.guests.as_fd(),
         ];
         let mut fds: Vec<PollFd> = fixed
             .into_iter()
             .chain(self.running.iter().map(AsFd::as_fd))
             .chain(self.displays.iter().map(AsFd::as_fd))
             .chain(self.controls.iter().map(Control::as_fd))
+            .chain(self.guest_fds())
             .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
             .collect();
-        match poll(&mut fds, None) {
+        let timeout = self.next_tick().map(|due| {
+            let wait = due.saturating_duration_since(Instant::now());
+            Timespec {
+                tv_sec: wait.as_secs().try_into().unwrap_or(i64::MAX),
+                tv_nsec: wait.subsec_nanos().into(),
+            }
+        });
+        match poll(&mut fds, timeout.as_ref()) {
             Ok(_) | Err(Errno::INTR) => {}
             Err(errno) => return Err(Error::Poll(errno)),
         }
@@ -219,6 +276,29 @@ impl State {
                     .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR)
             })
             .collect())
+    }
+
+    /// When the control API's pages next have periodic work to do.
+    fn next_tick(&self) -> Option<Instant> {
+        [
+            self.devices_next_tick(),
+            self.system_next_tick(),
+            self.network_next_tick(),
+            self.guests_next_tick(),
+            self.tray_next_tick(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        self.devices_tick(now);
+        self.system_tick(now);
+        self.network_tick(now);
+        self.guests_tick(now);
+        self.tray_tick(now);
     }
 
     fn running_rules(&self) -> Vec<Running<'_>> {
@@ -261,7 +341,10 @@ impl State {
 
     fn add_display(&mut self, mut display: Connection) {
         info!("displayd connected");
-        if self.send_vms(&mut display) && self.send_foreground(&mut display) {
+        if self.send_vms(&mut display)
+            && self.send_foreground(&mut display)
+            && self.send_tray(&mut display)
+        {
             self.displays.push(display);
         }
     }
@@ -282,6 +365,9 @@ impl State {
                 name: vm.definition.name.clone(),
                 class: vm.definition.class,
                 running: self.is_running(&vm.id),
+                agent: self
+                    .guest_status(&vm.id)
+                    .is_some_and(|guest| guest.responsive),
             })
             .collect();
         keep_display(display.send(&Update::Vms { vms }, &[]))
@@ -306,10 +392,11 @@ impl State {
         keep_display(result)
     }
 
-    /// Reads the menu choices from the displayd connections that are
-    /// readable, dropping those that have gone.
+    /// Reads what the displayd connections that are readable report, dropping
+    /// those that have gone. Returns the menu choices, to perform once the VMs
+    /// have been checked.
     fn receive_actions(&mut self, readable: &[bool]) -> Vec<Action> {
-        let mut actions = Vec::new();
+        let mut reports = Vec::new();
         let mut index = 0;
         self.displays.retain_mut(|display| {
             let is_readable = readable.get(index).copied().unwrap_or(false);
@@ -317,9 +404,9 @@ impl State {
             if !is_readable {
                 return true;
             }
-            match display.receive::<Action>() {
+            match display.receive::<Report>() {
                 Ok(received) => {
-                    actions.push(received.message);
+                    reports.push(received.message);
                     true
                 }
                 Err(protocol::Error::Closed) => {
@@ -332,7 +419,16 @@ impl State {
                 }
             }
         });
-        actions
+        reports
+            .into_iter()
+            .filter_map(|report| match report {
+                Report::Action(action) => Some(action),
+                Report::Screens { outputs } => {
+                    self.set_screens(outputs);
+                    None
+                }
+            })
+            .collect()
     }
 
     fn perform(&mut self, action: Action) {
@@ -345,6 +441,27 @@ impl State {
             Action::PowerOffGuest { vm } => {
                 self.request(&vm, &Request::PowerOff);
             }
+            Action::ResetGuest { vm } => {
+                self.request(&vm, &Request::Reset);
+            }
+            Action::ShutDownHost => self.shut_down_host(HostPower::PowerOff),
+            Action::RestartHost => self.shut_down_host(HostPower::Reboot),
+            Action::JoinWifi { .. }
+            | Action::SetWifi { .. }
+            | Action::SetVolume { .. }
+            | Action::SetMute { .. } => self.change_tray(action),
+        }
+    }
+
+    /// Shuts every guest down; the host follows once they have.
+    fn shut_down_host(&mut self, power: HostPower) {
+        self.host_power = Some(power);
+        let running: Vec<String> = self.running.iter().map(|vm| vm.id.clone()).collect();
+        if running.is_empty() {
+            self.on_idle();
+        }
+        for id in running {
+            self.request(&id, &Request::PowerDown);
         }
     }
 
@@ -417,6 +534,7 @@ impl State {
 
     fn on_stopped(&mut self, stopped: &[String]) {
         self.release_usb(stopped);
+        self.guests_stopped(stopped);
         let primary_running = rules::running_primary(&self.running_rules()).is_some();
         let queued = self.queued.take_if(|_| !primary_running);
         if let Some(id) = &queued {
@@ -445,14 +563,18 @@ impl State {
             error!(path = %marker.display(), %error, "failed to remove the started marker");
         }
         if !self.power_off_when_idle {
-            info!("every VM has shut down; leaving the host running");
+            info!(asked = ?self.host_power, "every VM has shut down; leaving the host running");
             return;
         }
-        info!("every VM has shut down; powering off the host");
-        match Command::new("systemctl").arg("poweroff").status() {
+        let command = match self.host_power {
+            Some(HostPower::Reboot) => "reboot",
+            Some(HostPower::PowerOff) | None => "poweroff",
+        };
+        info!(command, "every VM has shut down; powering off the host");
+        match Command::new("systemctl").arg(command).status() {
             Ok(status) if status.success() => {}
-            Ok(status) => error!(%status, "systemctl poweroff failed"),
-            Err(error) => error!(%error, "failed to run systemctl poweroff"),
+            Ok(status) => error!(command, %status, "systemctl failed"),
+            Err(error) => error!(command, %error, "failed to run systemctl"),
         }
     }
 }

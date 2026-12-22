@@ -21,7 +21,7 @@
 
 ### 3. backplaned and vm
 
-- `vm` launches and parents QEMU; systemd units keep the services running for now.
+- `vm` launches and parents QEMU; systemd units keep the services running.
 - `backplaned` owns configuration and the VM class rules.
 - One primary VM plus portable VMs running at once, switchable from the interrupt menu.
 - USB pass-through policy for the primary VM, and redirecting a device to a portable VM by hand.
@@ -37,7 +37,7 @@
 - vsock control API.
 - Outside access for portable VMs.
 - The image boots in QEMU and shows the Slint UI. Under KVM on the test laptop, the UI is up 1.4 s after QEMU starts, firmware included.
-- The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments page shows live VMs and starts, shows and powers them. Tried on the test laptop: the manager connects about 2.5 s after QEMU starts, reconnects when `backplaned` restarts, and starts and powers off VMs from the page.
+- The control API serves VM and USB state, with pushed updates, over vsock and to `backplanectl`. The Environments, Devices, Network and System pages show the host's state (see [management VM](management-vm.md#control-api)); the Environments page starts, shows and powers VMs, and the Devices page redirects USB devices. Tried on the test laptop: the manager connects about 2.5 s after QEMU starts, reconnects when `backplaned` restarts, and starts and powers off VMs from the page.
 - Follow-ups:
   - The initramfs unpacks to 143 MB, mostly whole packages it carries for a few files (glibc, systemd, glib through libinput, keyboard maps), so the VM needs 512 MB to boot. It should fit in far less.
   - Slint links fontconfig to look for system fonts, though the VM has none and its fonts are built in.
@@ -46,6 +46,8 @@
 
 - XP display driver offering the panel's native resolution.
 - [Guest services](guest-platform.md#guest-services) inside the VM, answering a heartbeat. A responsive guest gets the power button directly; see [interrupt menu](interrupt-menu.md#later-responsive-guests-get-the-power-button).
+  - Done: the protocol over vsock and serial, `backplaned`'s side with heartbeats, **Switch to…** and **Settings** from the guest, the guest's state on the Environments page, and a reference agent for Linux.
+  - Next: the XP agent, a Win32 service on COM2 with a tray icon and Control Panel entry; the display list; and sending the power button to a responsive guest.
 - Battery, lid, and suspend forwarding.
 
 ### 6. Beyond
@@ -54,10 +56,14 @@
 - Network shim driver for XP.
 - Graphics acceleration.
 - Windows 7 guests.
-- Host image on Alpine or Debian, with `supervisord` possibly as PID 1.
+- Published NixOS [host OS](host-os.md), with updates and room for owners to add packages and drivers.
+  - Start with a USB image that boots to `displayd` on venus, then on a couple of unrelated laptops.
+  - A larger image is an acceptable cost of wide hardware support.
+  - Secure Boot support is not a goal.
 
 ## Open questions
 
+- **Host updates:** hosting, signing, and how owners start them; see [host OS](host-os.md#still-to-settle).
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?

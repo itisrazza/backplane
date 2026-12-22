@@ -13,12 +13,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use backplane_config::Vm;
-use backplane_protocol::{Connection, vm::Request};
+use backplane_config::{GuestServices, Vm};
+use backplane_protocol::{Connection, vm::Request, vsock::guest_cid};
 use backplane_qmp::Qmp;
 use backplane_service::display_chain;
 use clap::Parser;
 use control::Control;
+use qemu::GuestLink;
 use rustix::{
     event::{PollFd, PollFlags, poll},
     io::Errno,
@@ -70,6 +71,14 @@ enum Error {
     Accept(#[source] io::Error),
     #[error("failed to poll for events")]
     Poll(#[source] Errno),
+    #[error("failed to read the screen size from {}", path.display())]
+    ReadScreen {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("{} holds {text:?}, not a screen size such as 1366x768", path.display())]
+    BadScreen { path: PathBuf, text: String },
 }
 
 fn main() -> ExitCode {
@@ -92,6 +101,19 @@ fn exit_code(status: ExitStatus) -> ExitCode {
         .map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
+/// The size of the screen `displayd` draws on, if it has reported one.
+fn screen(runtime: &Path) -> Result<Option<qemu::Screen>, Error> {
+    let path = backplane_protocol::screen_file(runtime);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(Error::ReadScreen { path, source }),
+    };
+    qemu::Screen::parse(&text)
+        .map(Some)
+        .ok_or(Error::BadScreen { path, text })
+}
+
 fn run(args: &Args) -> Result<ExitStatus, Error> {
     let vm = Vm::load(&args.dir)?;
     let runtime = backplane_protocol::runtime_dir().ok_or(Error::NoRuntimeDir)?;
@@ -100,13 +122,21 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
         .clone()
         .unwrap_or_else(|| backplane_protocol::vm_socket(&runtime, &vm.id));
     let qmp_path = control_path.with_extension("qmp");
+    let guest_path = control_path.with_extension("guest");
     let listener = backplane_service::listen(&control_path)?;
     info!(socket = %control_path.display(), "listening");
     backplane_service::remove_stale(&qmp_path)?;
+    backplane_service::remove_stale(&guest_path)?;
+    let guest = guest_link(&vm, &guest_path);
 
     let program = qemu::program(vm.definition.machine);
     let mut child = Command::new(program)
-        .args(qemu::args(&vm.definition, &qmp_path))
+        .args(qemu::args(
+            &vm.definition,
+            &qmp_path,
+            screen(&runtime)?,
+            guest,
+        ))
         .stdin(Stdio::null())
         .spawn()
         .map_err(|source| Error::Spawn { program, source })?;
@@ -114,6 +144,7 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
         id = vm.id,
         name = vm.definition.name,
         pid = child.id(),
+        ?guest,
         "QEMU started"
     );
 
@@ -123,7 +154,18 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
     }
     remove_quietly(&control_path);
     remove_quietly(&qmp_path);
+    remove_quietly(&guest_path);
     result
+}
+
+fn guest_link<'a>(vm: &Vm, socket: &'a Path) -> GuestLink<'a> {
+    match vm.definition.guest_link() {
+        GuestServices::None => GuestLink::None,
+        GuestServices::Vsock => GuestLink::Vsock {
+            cid: guest_cid(&vm.id),
+        },
+        GuestServices::Serial => GuestLink::Serial { socket },
+    }
 }
 
 fn supervise(

@@ -300,6 +300,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "backplane-agent"
+version = "0.1.0"
+dependencies = [
+ "backplane-protocol",
+ "backplane-service",
+ "clap",
+ "rustix 1.1.6",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "backplane-config"
 version = "0.1.0"
 dependencies = [
@@ -370,9 +382,11 @@ dependencies = [
  "backplane-protocol",
  "backplane-service",
  "clap",
+ "nix",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "tracing",
+ "tz-rs",
  "udev",
 ]
 
@@ -2581,6 +2595,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -4312,6 +4327,12 @@ dependencies = [
  "bincode",
  "serde",
 ]
+
+[[package]]
+name = "tz-rs"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fc6c929ffa10fb34f4a3c7e9a73620a83ef2e85e47f9ec3381b8289e6762f42"
 
 [[package]]
 name = "udev"

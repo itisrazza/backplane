@@ -263,7 +263,12 @@ component DisplayPage inherits SettingsPage {
     in-out property <float> brightness: Data.brightness;
 
     title: "Display";
-    subtitle: "Built-in panel · 1366×768";
+    subtitle: Data.display-summary;
+
+    Properties {
+        title: "Screens";
+        rows: Data.screens;
+    }
 
     GroupBox {
         title: "Brightness";
@@ -433,7 +438,7 @@ component SoundPage inherits VerticalLayout {
 
 component PowerPage inherits SettingsPage {
     title: "Power";
-    subtitle: "Battery · \{round(Data.battery * 100)}%, charging";
+    subtitle: Data.has-battery ? "Battery · \{round(Data.battery * 100)}%" : "No battery";
 
     GroupBox {
         title: "Battery";
@@ -454,7 +459,7 @@ component PowerPage inherits SettingsPage {
                 }
             }
             Text {
-                text: "\{round(Data.battery * 100)}%, full in 40 minutes";
+                text: "\{round(Data.battery * 100)}% · \{Data.battery-status}";
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }

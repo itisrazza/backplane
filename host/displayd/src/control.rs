@@ -10,7 +10,7 @@ use std::{
 
 use backplane_protocol::{
     self as protocol, Connection, Received,
-    display::{Action, Update},
+    display::{Action, Output, Report, Update},
 };
 use backplane_service::display_chain;
 use tracing::{debug, info, warn};
@@ -23,13 +23,16 @@ pub const RETRY: Duration = Duration::from_millis(500);
 pub struct Control {
     socket: PathBuf,
     connection: Option<Connection>,
+    /// The display connectors, sent each time the connection is made.
+    screens: Vec<Output>,
 }
 
 impl Control {
-    pub fn new(socket: PathBuf) -> Self {
+    pub fn new(socket: PathBuf, screens: Vec<Output>) -> Self {
         Self {
             socket,
             connection: None,
+            screens,
         }
     }
 
@@ -46,6 +49,9 @@ impl Control {
             Ok(stream) => {
                 info!(socket = %self.socket.display(), "connected to backplaned");
                 self.connection = Some(Connection::new(stream));
+                self.report(&Report::Screens {
+                    outputs: self.screens.clone(),
+                });
             }
             Err(error)
                 if matches!(
@@ -82,14 +88,18 @@ impl Control {
     /// Sends a menu choice. A failure is logged: the menu keeps working, and
     /// the connection is remade.
     pub fn send(&mut self, action: &Action) {
+        self.report(&Report::Action(action.clone()));
+    }
+
+    fn report(&mut self, report: &Report) {
         let Some(connection) = self.connection.as_mut() else {
-            warn!(?action, "backplaned is not connected; dropping menu action");
+            warn!(?report, "backplaned is not connected; dropping the report");
             return;
         };
-        match connection.send(action, &[]) {
-            Ok(()) => info!(?action, "menu action sent to backplaned"),
+        match connection.send(report, &[]) {
+            Ok(()) => info!(?report, "sent to backplaned"),
             Err(error) => {
-                warn!(?action, error = %display_chain(&error), "failed to send menu action");
+                warn!(?report, error = %display_chain(&error), "failed to send to backplaned");
                 self.connection = None;
             }
         }

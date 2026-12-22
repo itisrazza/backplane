@@ -80,6 +80,7 @@ mod tests {
                 kernel: None,
                 network: None,
                 audio: None,
+                guest_services: backplane_config::GuestServices::default(),
                 extra_args: Vec::new(),
             },
         }

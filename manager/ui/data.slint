@@ -10,14 +10,34 @@ export struct Environment {
     icon: image,
     portable: bool,
     running: bool,
+    /// The VM that starts when the machine does.
+    default: bool,
+    autostart: bool,
     memory: string,
     disk: string,
     cdrom: string,
+    display: string,
     network: string,
     audio: string,
+    /// Guest services: the agent inside the guest and whether it answers.
+    integration: string,
+    clock: string,
     /// When it last stopped, and why.
     stopped: string,
     ran-for: string,
+    /// The Hardware tab's choices: guest memory in MiB, and indices into
+    /// the machine, display and network adapter options, -1 for none.
+    memory-mib: int,
+    machine-index: int,
+    display-index: int,
+    network-index: int,
+    /// Name, bus, size, then the full path for the details beneath.
+    disks: [ListRow],
+    /// The Boot tab's direct kernel boot, and the extra QEMU arguments.
+    kernel-image: string,
+    initrd: string,
+    command-line: string,
+    extra-args: string,
 }
 
 export struct WifiNetwork {
@@ -69,6 +89,17 @@ export struct Device {
     second-title: string,
     second: [ListRow],
     note: string,
+    /// For a USB device: its port path, which names it to the host, whether
+    /// it may be redirected, and whether it is by itself.
+    port: string,
+    can-redirect: bool,
+    redirected: bool,
+    /// The redirected hub it goes with, by port path, if any.
+    through-hub: string,
+    /// Where the rules put it, and so where it goes when returned.
+    home: string,
+    /// What redirecting it costs.
+    warning: string,
 }
 
 export struct VirtualNetwork {
@@ -79,6 +110,13 @@ export struct VirtualNetwork {
     gateway: string,
     /// Environment, address.
     connected: [ListRow],
+}
+
+/// A physical network interface, as the Ethernet and Wi-Fi pages show it:
+/// its name, then its properties, each a label and a value.
+export struct NetworkAdapter {
+    name: string,
+    details: [ListRow],
 }
 
 export enum TopologyKind {
@@ -164,7 +202,6 @@ export global Data {
     in-out property <string> running-primary;
 
     in-out property <[ListRow]> snapshots;
-    in-out property <[ListRow]> disks;
     in-out property <[ListRow]> operating-systems;
 
     in-out property <MediaPlace> system-volume;
@@ -209,6 +246,9 @@ export global Data {
     /// The networks the Wi-Fi page lists: name, secured (any text for
     /// yes), state.
     in-out property <[ListRow]> wifi-networks;
+    in-out property <[NetworkAdapter]> wifi-adapters;
+    in-out property <string> ethernet-summary;
+    in-out property <[NetworkAdapter]> ethernet-adapters;
     in-out property <[VirtualNetwork]> virtual-networks;
     /// The chain from the internet down to the host, then the environments
     /// on the host's network, and the portable ones the last of them routes.
@@ -231,12 +271,22 @@ export global Data {
     in-out property <string> machine-model;
     in-out property <[ListRow]> machine-info;
     in-out property <[ListRow]> backplane-info;
+    /// The screen Backplane draws on, then every display connector; label,
+    /// value.
+    in-out property <string> display-summary: "Built-in panel · 1366×768";
+    in-out property <[ListRow]> screens;
     in-out property <[Series]> storage-use;
     in-out property <string> storage-summary;
     in-out property <string> storage-free;
     /// Item, size, note.
     in-out property <[ListRow]> storage-items;
     in-out property <string> date-long;
+    // The System page and the top bar.
+    /// Whether the host has a battery, and a backlight it can read.
+    in-out property <bool> has-battery: true;
+    in-out property <bool> has-brightness: true;
+    /// What each line of the activity history charts stands for.
+    in-out property <[Series]> history-legend;
     /// Time, source, message.
     in-out property <[ListRow]> events;
     in-out property <string> event-log;
@@ -244,6 +294,11 @@ export global Data {
     in-out property <[ListRow]> files;
     /// Environments to choose from: name, class and state.
     in-out property <[ListRow]> environment-choices;
+    /// The error dialogue: its title, the alert's heading and text, and the
+    /// details beneath.
+    in-out property <string> error-title;
+    in-out property <string> error-heading;
+    in-out property <string> error-text;
     in-out property <string> error-details;
     in-out property <[ListRow]> languages;
     /// What the first run chose: label, value.

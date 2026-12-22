@@ -12,9 +12,9 @@
 | `host/lib/backplane-qmp/` | QMP client for talking to QEMU |
 | `host/lib/backplane-service/` | Plumbing shared by the host services: signals, sockets, error reporting |
 | `host/protocol/` | Messages between the host services |
-| `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
 | `manager/` | The management VM's UI program |
+| `guest/linux/agent/` | Reference guest services agent for Linux guests |
 | `guest/win-9x/` | Guest drivers for Windows 9x |
 | `guest/win-nt/` | Guest drivers for Windows NT (2000, XP) |
 | `guest/win-vista/` | Guest drivers for Windows Vista and 7 |
@@ -26,7 +26,7 @@ See [architecture](architecture.md) for what each host service does.
 
 ## Machine
 
-Development happens on the target laptop, running NixOS. Once the shape of the host is settled, the host image moves to Alpine or Debian for wider driver support.
+Development happens on the target laptop, running NixOS. The published host image will be NixOS too; see [host OS](host-os.md).
 
 ## Environment
 
@@ -89,9 +89,22 @@ To keep a device on the host, list it in `~/backplane.toml`:
 keep = ["8087:0a2b"]
 ```
 
-`target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running portable VM, and `backplanectl usb return <port>` gives it back to the primary VM.
+`target/release/backplanectl usb` lists the devices and where each one is. `backplanectl usb redirect <port> <vm>` moves one to a running VM, and `backplanectl usb return <port>` sends it back to where the rules put it.
 
 `backplanectl` speaks the same [control API](management-vm.md#control-api) as the management VM, over the control socket. `backplanectl vm` lists the VMs, and its subcommands start, show and power them. `backplanectl watch` prints the updates the management VM would get, as they happen.
+
+### Trying guest services
+
+`guest/linux/agent` builds `backplane-agent`, a reference [guest services](guest-platform.md#guest-services) agent for Linux guests. It says hello, answers heartbeats and logs what it receives.
+
+1. Set the primary VM's transport in its `vm.toml`, `guest_services = "vsock"` or `"serial"`, and start it.
+2. Build `backplane-agent` for the guest and copy it in. A binary built in the Nix dev shell looks for its loader in the Nix store, so as it is it runs only in a NixOS guest; elsewhere, build it outside the dev shell or as a static binary.
+3. Run it as root, or as a user who can open the device: `backplane-agent` over vsock, or `backplane-agent --serial /dev/ttyS1` over COM2. `RUST_LOG=debug` shows each heartbeat.
+4. `backplanectl vm` shows whether the guest is responsive, and `backplanectl watch` prints the change when it starts or stops answering. The management VM's Environments page shows it as **Integration**.
+
+`backplane-agent switch-to <vm>` and `backplane-agent settings` link, ask Backplane to switch VMs or open Settings, and leave. Over a serial port they share the port with a running agent, so stop that first. Backplane acts on them only while the guest is foreground.
+
+For vsock, QEMU needs `/dev/vhost-vsock`, as for the [management VM](#running-the-management-vm), and the guest kernel needs `vmw_vsock_virtio_transport`.
 
 ## Running the management VM
 

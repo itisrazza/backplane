@@ -118,16 +118,35 @@ export component FileDialog inherits SharedDialog {
     }
 }
 
-export component EnvironmentPickerDialog inherits SharedDialog {
+export component EnvironmentPickerDialog inherits Dialog {
     in property <string> purpose;
+    /// What choosing costs, shown as a warning when set.
+    in property <string> warning;
     in-out property <int> selected: 0;
+    /// Choose was pressed, with the row at this index of
+    /// `Data.environment-choices` selected.
+    callback chosen(int);
 
     width: 420px;
     title: "Choose an environment";
     icon: Icons.box-fill;
     buttons: [{ label: "Cancel" }, { label: "Choose", default: true }];
+    button-clicked(index) => {
+        if index == 1 {
+            root.chosen(root.selected);
+        }
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
 
-    Text {
+    if root.warning != "": AlertBody {
+        kind: AlertKind.warning;
+        title: root.purpose;
+        text: root.warning;
+    }
+    if root.warning == "": Text {
         text: root.purpose;
     }
 
@@ -141,14 +160,14 @@ export component EnvironmentPickerDialog inherits SharedDialog {
 
 export component ErrorDialog inherits SharedDialog {
     width: 460px;
-    title: "Could not start Windows 2000";
+    title: Data.error-title;
     icon: Icons.x-circle;
     buttons: [{ label: "Close", default: true }];
 
     AlertBody {
         kind: AlertKind.error;
-        title: "Windows 2000 did not start";
-        text: "QEMU stopped as it started. Nothing else was changed.";
+        title: Data.error-heading;
+        text: Data.error-text;
     }
 
     Sunken {

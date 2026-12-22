@@ -64,14 +64,15 @@ enum VmCommand {
 enum UsbCommand {
     /// List the host's USB devices and where each one is. The default.
     List,
-    /// Move a device from the primary VM to a running portable VM.
+    /// Move a device to a running VM, whatever the rules say. A hub takes
+    /// every device behind it.
     Redirect {
         /// The device's port, such as 1-8, as `usb list` shows it.
         device: String,
-        /// The portable VM's id.
+        /// The VM's id.
         vm: String,
     },
-    /// Return a redirected device to the primary VM.
+    /// Send a redirected device back to where the rules put it.
     Return {
         /// The device's port, such as 1-8.
         device: String,
@@ -133,12 +134,12 @@ fn run(args: &Args) -> Result<(), Error> {
     match (&request, reply(&mut connection)?) {
         (Request::ListVms, Reply::Vms { vms }) => print!("{}", vm_table(&vms)),
         (Request::ListUsb, Reply::Usb { devices }) => print!("{}", usb_table(&devices)),
-        (Request::ListVms | Request::ListUsb, reply)
-        | (_, reply @ (Reply::Vms { .. } | Reply::Usb { .. })) => {
+        (Request::ListVms | Request::ListUsb, reply) => {
             return Err(Error::UnexpectedReply { reply });
         }
         (_, Reply::Done) => {}
         (_, Reply::Failed { reason }) => return Err(Error::Refused { reason }),
+        (_, reply) => return Err(Error::UnexpectedReply { reply }),
     }
     Ok(())
 }
@@ -194,6 +195,10 @@ fn watch(connection: &mut Connection) -> Result<(), Error> {
                 ..
             }) => print!("{}", usb_table(&devices)),
             Ok(Received {
+                message: Message::Update(update),
+                ..
+            }) => println!("{update:#?}"),
+            Ok(Received {
                 message: Message::Reply(reply),
                 ..
             }) => return Err(Error::UnexpectedReply { reply }),
@@ -213,15 +218,21 @@ fn vm_table(vms: &[VmStatus]) -> String {
                 (false, true) => "stopped, default",
                 (false, false) => "stopped",
             };
+            let guest = match &vm.guest {
+                Some(guest) if guest.responsive => "responsive",
+                Some(_) => "not responding",
+                None => "-",
+            };
             vec![
                 vm.id.clone(),
                 format!("{:?}", vm.class).to_lowercase(),
                 state.to_owned(),
+                guest.to_owned(),
                 vm.name.clone(),
             ]
         })
         .collect();
-    table(&["ID", "CLASS", "STATE", "NAME"], &rows)
+    table(&["ID", "CLASS", "STATE", "GUEST", "NAME"], &rows)
 }
 
 fn usb_table(devices: &[UsbEntry]) -> String {
@@ -268,7 +279,10 @@ fn table(header: &[&str], rows: &[Vec<String>]) -> String {
 
 fn location(device: &UsbEntry) -> String {
     match (&device.owner, device.attached, device.assignment) {
-        (Some(vm), true, Assignment::Redirected) => format!("{vm} (redirected)"),
+        (Some(vm), true, Assignment::Redirected) => match &device.through_hub {
+            Some(hub) => format!("{vm} (with hub {hub})"),
+            None => format!("{vm} (redirected)"),
+        },
         (Some(vm), true, _) => vm.clone(),
         (Some(vm), false, _) => format!("host (passing to {vm} failed)"),
         (None, _, Assignment::Hub) => "host (hub)".to_owned(),

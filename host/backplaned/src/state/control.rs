@@ -108,15 +108,24 @@ impl State {
         control.send(&Message::Reply(reply));
         if *request == Request::Subscribe {
             control.subscribed = true;
-            let vms = Update::Vms {
-                vms: self.vm_statuses(),
-            };
-            let usb = Update::Usb {
-                devices: self.usb_entries(),
-            };
+            let updates: Vec<Update> = [
+                Update::Vms {
+                    vms: self.vm_statuses(),
+                },
+                Update::Usb {
+                    devices: self.usb_entries(),
+                },
+            ]
+            .into_iter()
+            .chain(self.environments_updates())
+            .chain(self.devices_updates())
+            .chain(self.system_updates())
+            .chain(self.network_updates())
+            .collect();
             let control = &mut self.controls[index];
-            control.send(&Message::Update(vms));
-            control.send(&Message::Update(usb));
+            for update in updates {
+                control.send(&Message::Update(update));
+            }
         }
     }
 
@@ -142,6 +151,10 @@ impl State {
                 self.redirect_usb(device, vm).map_err(|e| display_chain(&e))
             }
             Request::Return { device } => self.return_usb(device).map_err(|e| display_chain(&e)),
+            Request::Environments(request) => return self.environments_request(request),
+            Request::Devices(request) => return self.devices_request(request),
+            Request::System(request) => return self.system_request(request),
+            Request::Network(request) => return self.network_request(request),
         };
         match result {
             Ok(()) => Reply::Done,
@@ -207,6 +220,8 @@ impl State {
                 class: vm.definition.class,
                 running: self.is_running(&vm.id),
                 default: vm.id == self.default_vm,
+                details: self.vm_details(vm),
+                guest: self.guest_status(&vm.id),
             })
             .collect()
     }
@@ -232,7 +247,13 @@ impl State {
         self.publish(&update);
     }
 
-    fn publish(&mut self, update: &Update) {
+    /// Whether any client wants updates, so periodic work is worth doing.
+    pub(super) fn has_subscribers(&self) -> bool {
+        self.controls.iter().any(|control| control.subscribed)
+    }
+
+    /// Sends `update` to every subscribed client.
+    pub(super) fn publish(&mut self, update: &Update) {
         let message = Message::Update(update.clone());
         self.controls
             .iter_mut()

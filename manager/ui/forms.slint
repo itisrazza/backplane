@@ -160,7 +160,7 @@ export component CheckBox inherits HorizontalLayout {
 }
 
 /// A round option button and its label. A group of them sets one value.
-export component RadioButton inherits HorizontalLayout {
+export component RadioButton inherits Rectangle {
     in property <bool> checked;
     in property <string> label;
     /// Bold, for an option with a description under it.
@@ -169,45 +169,49 @@ export component RadioButton inherits HorizontalLayout {
     in property <string> detail;
     callback clicked;
 
-    spacing: 8px;
-    alignment: start;
-
-    Rectangle {
-        width: 13px;
-        height: 13px;
-        y: (parent.height - self.height) / 2;
-        border-radius: 6.5px;
-        border-width: 1px;
-        border-color: Theme.tab-edge;
-        background: Theme.page;
-
-        if root.checked: Rectangle {
-            width: 5px;
-            height: 5px;
-            border-radius: 2.5px;
-            background: Theme.ink;
-        }
-    }
-
     HorizontalLayout {
-        horizontal-stretch: 1;
+        spacing: 8px;
+        alignment: start;
 
-        Text {
-            text: root.label;
-            font-family: root.strong ? Theme.bold-font : Theme.body-font;
-            vertical-alignment: center;
-            horizontal-stretch: root.detail == "" ? 1 : 0;
-            overflow: elide;
+        Rectangle {
+            width: 13px;
+            height: 13px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 6.5px;
+            border-width: 1px;
+            border-color: Theme.tab-edge;
+            background: Theme.page;
+
+            if root.checked: Rectangle {
+                width: 5px;
+                height: 5px;
+                border-radius: 2.5px;
+                background: Theme.ink;
+            }
         }
 
-        if root.detail != "": Text {
-            text: root.detail;
-            vertical-alignment: center;
+        HorizontalLayout {
             horizontal-stretch: 1;
-            overflow: elide;
+
+            Text {
+                text: root.label;
+                font-family: root.strong ? Theme.bold-font : Theme.body-font;
+                vertical-alignment: center;
+                horizontal-stretch: root.detail == "" ? 1 : 0;
+                overflow: elide;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
         }
     }
 
+    // Over the whole button, outside the layout so it is not laid out as a
+    // cell of its own.
     TouchArea {
         mouse-cursor: Cursors.default;
         clicked => {
