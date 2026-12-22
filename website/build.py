@@ -17,7 +17,7 @@ REPO = SITE.parent
 HANDBOOK = REPO / "docs/handbook"
 PDF = REPO / "target/handbook/backplane-handbook.pdf"
 OUTPUT = REPO / "target/website"
-FONTS = ("NunitoSans-Regular", "NunitoSans-Bold", "NunitoSans-Title", "PxPlus_ToshibaTxL1_8x16")
+FONTS = ("NunitoSans-Regular", "NunitoSans-Bold", "NunitoSans-Title")
 
 
 @dataclass(frozen=True)
