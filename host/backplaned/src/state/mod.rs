@@ -18,7 +18,7 @@ mod system;
 mod tray;
 mod usb;
 
-use backplane_config::{UsbId, Vm};
+use backplane_config::{Settings, UsbId, Vm};
 use backplane_protocol::{
     self as protocol, Connection,
     display::{Action, Report, Update, VmEntry},
@@ -67,6 +67,8 @@ pub struct Sockets {
 }
 
 pub struct State {
+    /// Holds the configuration files.
+    home: PathBuf,
     runtime: PathBuf,
     vms: Vec<Vm>,
     /// The VM that starts when the machine does.
@@ -103,24 +105,24 @@ enum HostPower {
 impl State {
     /// Takes over the VMs already `running`, and the USB devices they hold.
     pub fn new(
-        runtime: &Path,
+        (home, runtime): (&Path, &Path),
         vms: Vec<Vm>,
-        default_vm: String,
         running: Vec<RunningVm>,
-        keep: Vec<UsbId>,
+        settings: Settings,
         (watcher, devices): (Watcher, Vec<Device>),
         power_off_when_idle: bool,
     ) -> Self {
         let mut state = Self {
+            home: home.to_owned(),
             runtime: runtime.to_owned(),
             vms,
-            default_vm,
+            default_vm: settings.default_vm,
             running,
             foreground: None,
             queued: None,
             displays: Vec::new(),
             controls: Vec::new(),
-            keep,
+            keep: settings.usb.keep,
             watcher,
             usb: devices.into_iter().map(Tracked::new).collect(),
             power_off_when_idle,
@@ -449,7 +451,11 @@ impl State {
             Action::JoinWifi { .. }
             | Action::SetWifi { .. }
             | Action::SetVolume { .. }
-            | Action::SetMute { .. } => self.change_tray(action),
+            | Action::SetMute { .. } => {
+                if let Err(error) = self.change_tray(action) {
+                    warn!(error = %display_chain(&error), "failed to change the tray");
+                }
+            }
         }
     }
 

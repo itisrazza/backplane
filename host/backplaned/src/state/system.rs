@@ -14,16 +14,16 @@ use std::{
 use backplane_config::Class;
 use backplane_protocol::{
     control::{
-        Reply, Update,
+        Update,
         system::{self, Activity, Backplane, Clock, Information},
     },
-    display::Output,
+    display::{Action, Output},
 };
 use backplane_service::display_chain;
 use tracing::{info, warn};
 
 use self::activity::Sampler;
-use super::State;
+use super::{HostPower, State, tray};
 
 /// How often the activity is sampled.
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
@@ -54,6 +54,15 @@ pub(super) enum Error {
     TimeZone(#[source] tz::Error),
     #[error("failed to find the host's UTC offset")]
     Offset(#[source] tz::TzError),
+}
+
+/// Why a request was refused.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum RequestError {
+    #[error("the volume goes up to 100%, not {level}%")]
+    TooLoud { level: u8 },
+    #[error(transparent)]
+    Tray(#[from] tray::Error),
 }
 
 fn read(path: &Path) -> Result<String, Error> {
@@ -100,9 +109,19 @@ impl Default for System {
 }
 
 impl State {
-    #[allow(clippy::unused_self, reason = "the page has no requests yet")]
-    pub(super) fn system_request(&mut self, request: &system::Request) -> Reply {
-        match *request {}
+    pub(super) fn system_request(&mut self, request: &system::Request) -> Result<(), RequestError> {
+        match *request {
+            system::Request::SetVolume { level } if level > 100 => {
+                return Err(RequestError::TooLoud { level });
+            }
+            system::Request::SetVolume { level } => {
+                self.change_tray(Action::SetVolume { level })?;
+            }
+            system::Request::SetMute { muted } => self.change_tray(Action::SetMute { muted })?,
+            system::Request::ShutDownHost => self.shut_down_host(HostPower::PowerOff),
+            system::Request::RestartHost => self.shut_down_host(HostPower::Reboot),
+        }
+        Ok(())
     }
 
     /// The updates a client gets when it subscribes: what was last sent, or
@@ -282,6 +301,11 @@ impl State {
             .collect();
         information::read_storage(&first.dir, &vms).map(Some)
     }
+}
+
+/// The host's memory, in bytes.
+pub(super) fn host_memory() -> Result<u64, Error> {
+    Ok(parse_file("/proc/meminfo", parse::meminfo)?.total)
 }
 
 /// Uptimes are shown to the minute, so they change, and are sent, no more

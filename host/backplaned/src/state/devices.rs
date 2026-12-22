@@ -4,10 +4,13 @@ mod hardware;
 
 use std::time::{Duration, Instant};
 
+use backplane_config::edit;
 use backplane_protocol::control::{
-    Reply, Update,
+    Update,
     devices::{self, BuiltIn, KeptDevice, Rules},
 };
+
+use tracing::info;
 
 use super::State;
 
@@ -26,12 +29,19 @@ pub(super) struct Devices {
 }
 
 impl State {
-    #[allow(
-        clippy::unused_self,
-        reason = "the page has no requests of its own; USB's are the control API's"
-    )]
-    pub(super) fn devices_request(&mut self, request: &devices::Request) -> Reply {
-        match *request {}
+    pub(super) fn devices_request(
+        &mut self,
+        request: &devices::Request,
+    ) -> Result<(), edit::Error> {
+        let devices::Request::SetKept { id, kept } = *request;
+        edit::set_usb_kept(&self.home, id, kept)?;
+        info!(%id, kept, "changed the USB devices the host keeps");
+        self.keep.retain(|&listed| listed != id);
+        if kept {
+            self.keep.push(id);
+        }
+        self.reconcile_usb();
+        Ok(())
     }
 
     /// The updates a client gets when it subscribes.
@@ -66,8 +76,8 @@ impl State {
         }
     }
 
-    /// Publishes the rules if they have changed: the settings are fixed, but
-    /// a kept device's name is known only while it is plugged in.
+    /// Publishes the rules if they have changed. Besides the settings, a
+    /// kept device's name is known only while it is plugged in.
     pub(super) fn publish_device_rules(&mut self) {
         let rules = self.device_rules();
         if self.devices.rules.as_ref() == Some(&rules) {

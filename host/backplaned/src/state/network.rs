@@ -11,15 +11,20 @@ use std::{
 };
 
 use backplane_config::Vm;
-use backplane_protocol::control::{
-    Reply, Update,
-    network::{self, Address, DefaultRoute, Environment, Interface, InterfaceKind, UserNetwork},
+use backplane_protocol::{
+    control::{
+        Update,
+        network::{
+            self, Address, DefaultRoute, Environment, Interface, InterfaceKind, UserNetwork,
+        },
+    },
+    display::Action,
 };
 use backplane_service::display_chain;
 use nix::ifaddrs::getifaddrs;
 use tracing::warn;
 
-use super::State;
+use super::{State, tray};
 
 /// How often the page's state is read again while a client follows it.
 const REFRESH: Duration = Duration::from_secs(3);
@@ -72,12 +77,14 @@ pub(super) struct Network {
 }
 
 impl State {
-    #[allow(
-        clippy::unused_self,
-        reason = "the page is read-only, with no requests"
-    )]
-    pub(super) fn network_request(&mut self, request: &network::Request) -> Reply {
-        match *request {}
+    pub(super) fn network_request(
+        &mut self,
+        request: &network::Request,
+    ) -> Result<(), tray::Error> {
+        self.change_tray(match request {
+            network::Request::JoinWifi { ssid } => Action::JoinWifi { ssid: ssid.clone() },
+            network::Request::SetWifi { enabled } => Action::SetWifi { enabled: *enabled },
+        })
     }
 
     /// The updates a client gets when it subscribes.

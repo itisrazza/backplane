@@ -3,8 +3,22 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::display;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Request {}
+pub enum Request {
+    /// Set the host's output volume, in percent, up to 100.
+    SetVolume {
+        level: u8,
+    },
+    SetMute {
+        muted: bool,
+    },
+    /// Shut every VM down, then the host.
+    ShutDownHost,
+    /// Shut every VM down, then restart the host.
+    RestartHost,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Reply {}
@@ -17,7 +31,9 @@ pub enum Update {
     Power(Power),
     Clock(Clock),
     /// The host's screens, as `displayd` reports them.
-    Displays(Vec<crate::display::Output>),
+    Displays(Vec<display::Output>),
+    /// The host's output volume, or none when it has no sound output.
+    Volume(Option<display::Volume>),
 }
 
 /// The machine Backplane runs on, and Backplane itself.

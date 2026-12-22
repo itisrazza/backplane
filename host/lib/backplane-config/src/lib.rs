@@ -4,6 +4,8 @@
 //! `~/backplane.toml`, and each VM in its own directory, `~/vm/<id>/`, holding
 //! a `vm.toml` definition beside the VM's disks.
 
+pub mod edit;
+
 use std::{
     fmt, fs, io,
     path::{Path, PathBuf},

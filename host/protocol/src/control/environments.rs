@@ -5,7 +5,29 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Request {}
+pub enum Request {
+    /// Change what a VM is made of, from the next time it starts.
+    Configure {
+        vm: String,
+        configuration: Configuration,
+    },
+    /// Make a primary VM the one that starts when the machine does.
+    SetDefault { vm: String },
+}
+
+/// The part of a VM's definition a client may change. The rest names files on
+/// the host or arguments for QEMU, which the control API does not take.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Configuration {
+    /// Guest memory in MiB.
+    pub memory: u32,
+    pub machine: Machine,
+    pub display: Display,
+    /// None for no network adapter.
+    pub network: Option<NicModel>,
+    /// Whether it starts when Backplane does, for a portable VM.
+    pub autostart: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Reply {}

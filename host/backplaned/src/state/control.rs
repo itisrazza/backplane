@@ -121,6 +121,7 @@ impl State {
             .chain(self.devices_updates())
             .chain(self.system_updates())
             .chain(self.network_updates())
+            .chain(self.tray_updates())
             .collect();
             let control = &mut self.controls[index];
             for update in updates {
@@ -151,10 +152,16 @@ impl State {
                 self.redirect_usb(device, vm).map_err(|e| display_chain(&e))
             }
             Request::Return { device } => self.return_usb(device).map_err(|e| display_chain(&e)),
-            Request::Environments(request) => return self.environments_request(request),
-            Request::Devices(request) => return self.devices_request(request),
-            Request::System(request) => return self.system_request(request),
-            Request::Network(request) => return self.network_request(request),
+            Request::Environments(request) => self
+                .environments_request(request)
+                .map_err(|e| display_chain(&e)),
+            Request::Devices(request) => {
+                self.devices_request(request).map_err(|e| display_chain(&e))
+            }
+            Request::System(request) => self.system_request(request).map_err(|e| display_chain(&e)),
+            Request::Network(request) => {
+                self.network_request(request).map_err(|e| display_chain(&e))
+            }
         };
         match result {
             Ok(()) => Reply::Done,

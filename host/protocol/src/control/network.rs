@@ -5,9 +5,15 @@ use std::net::{IpAddr, Ipv4Addr};
 use serde::{Deserialize, Serialize};
 
 use super::Class;
+use crate::display;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Request {}
+pub enum Request {
+    /// Join the saved Wi-Fi network with this SSID.
+    JoinWifi { ssid: String },
+    /// Turn the host's Wi-Fi on or off.
+    SetWifi { enabled: bool },
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Reply {}
@@ -16,6 +22,9 @@ pub enum Reply {}
 pub enum Update {
     /// The host's interfaces and routes, and each environment's network.
     State(Box<State>),
+    /// The host's Wi-Fi and the saved networks in range, or none when
+    /// `NetworkManager` cannot tell.
+    Wifi(Option<display::Network>),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

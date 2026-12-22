@@ -102,11 +102,10 @@ fn run(args: &Args) -> Result<(), Error> {
 
     let running = reconnect(&vms, &runtime);
     let mut state = State::new(
-        &runtime,
+        (&home, &runtime),
         vms,
-        settings.default_vm.clone(),
         running,
-        settings.usb.keep,
+        settings,
         usb,
         args.power_off_when_idle,
     );
