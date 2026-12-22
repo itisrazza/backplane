@@ -5,7 +5,7 @@ mod boot;
 
 use std::process::{self, ExitCode};
 
-use backplane_manager::Manager;
+use backplane_manager::{Manager, display_chain};
 use slint::ComponentHandle;
 use tracing::{error, info};
 
@@ -43,14 +43,12 @@ fn run(is_init: bool) -> Result<(), Error> {
     }
 
     let manager = Manager::new().map_err(Error::Platform)?;
+    // Only the Environments page is live so far; the others show samples.
     backplane_manager::show_sample(&manager);
+    if is_init {
+        backplane_manager::clear_environments(&manager);
+        backplane_manager::connect_to_host(&manager);
+    }
     info!("showing the management UI");
     manager.run().map_err(Error::Platform)
-}
-
-fn display_chain(error: &dyn std::error::Error) -> String {
-    std::iter::successors(Some(error), |error| error.source())
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(": ")
 }

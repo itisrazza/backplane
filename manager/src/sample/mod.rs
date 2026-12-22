@@ -100,6 +100,7 @@ pub fn clear_environments(manager: &Manager) {
 fn environments() -> Vec<Environment> {
     let legacy_pc = "Backplane Legacy PC (pc-i1440fx-10.0)";
     let environment = |name: &str, status: &str, portable: bool, running: bool| Environment {
+        id: name.to_lowercase().replace(' ', "-").into(),
         name: name.into(),
         status: status.into(),
         machine: if portable { "[machine]" } else { legacy_pc }.into(),

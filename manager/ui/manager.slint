@@ -17,14 +17,16 @@ import { ListRow } from "lists.slint";
 import { Series } from "meters.slint";
 import { Scrim } from "dialog.slint";
 import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } from "flyouts.slint";
-import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
+import { PowerMenu, PowerCommand, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine, Series, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { PowerCommand, Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine, Series, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
 export component Manager inherits Window {
+    /// Start the environment at this index, or show it if it is running.
     callback switch-to(int);
+    callback power(int, PowerCommand);
 
     min-width: 800px;
     min-height: 600px;
@@ -96,6 +98,9 @@ export component Manager inherits Window {
     if Navigation.overlay == Overlay.power-menu: PowerMenu {
         x: root.width - self.width - 8px;
         y: 119px;
+        power(command) => {
+            root.power(Navigation.environment, command);
+        }
     }
 
     // Each flyout's right edge is 8 px right of its icon's cell.

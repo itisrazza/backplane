@@ -2,6 +2,8 @@ import { ListRow } from "lists.slint";
 import { Series } from "meters.slint";
 
 export struct Environment {
+    /// The VM's id, which names it to backplaned.
+    id: string,
     name: string,
     status: string,
     machine: string,

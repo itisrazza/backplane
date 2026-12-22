@@ -8,9 +8,18 @@ import { Dialog, AlertBody, AlertKind, WizardArt } from "dialog.slint";
 import { Data } from "data.slint";
 import { Navigation, Overlay } from "state.slint";
 
+/// What the Power menu asks of an environment's guest.
+export enum PowerCommand {
+    shut-down,
+    reset,
+    power-off,
+}
+
 /// The Power button's menu: power commands for the environment, then
 /// commands on the environment itself.
 export component PowerMenu inherits Menu {
+    callback power(PowerCommand);
+
     width: 170px;
     height: self.preferred-height;
     entries: [
@@ -31,6 +40,13 @@ export component PowerMenu inherits Menu {
     ];
     activated(index) => {
         Navigation.overlay = index == 13 ? Overlay.delete-environment : Overlay.none;
+        if index == 4 {
+            root.power(PowerCommand.shut-down);
+        } else if index == 5 {
+            root.power(PowerCommand.reset);
+        } else if index == 6 {
+            root.power(PowerCommand.power-off);
+        }
     }
 }
 
