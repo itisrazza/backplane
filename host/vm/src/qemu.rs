@@ -73,7 +73,11 @@ pub fn args(
         definition.disks.iter().flat_map(disk).collect(),
         definition.kernel.as_ref().map(kernel).unwrap_or_default(),
         network(definition.network.as_ref()),
-        definition.audio.as_ref().map(audio).unwrap_or_default(),
+        definition
+            .audio
+            .as_ref()
+            .map(|settings| audio(settings, &definition.name))
+            .unwrap_or_default(),
         management(definition.class),
         guest_services(guest),
         definition.extra_args.iter().map(OsString::from).collect(),
@@ -256,12 +260,22 @@ fn network(network: Option<&Network>) -> Vec<OsString> {
 
 // TODO: send guest audio to the host's sound device. How several VMs share it
 // is an open question, so for now the guest gets a sound card and silence.
-fn audio(audio: &Audio) -> Vec<OsString> {
+/// The guest's sound goes to the host's `PipeWire`, as a stream named after
+/// the VM, so the host's volume applies to it.
+fn audio(audio: &Audio, name: &str) -> Vec<OsString> {
     let device = match audio.model {
         AudioModel::Sb16 => "sb16,audiodev=snd",
         AudioModel::Ac97 => "AC97,audiodev=snd",
     };
-    strings(&["-audiodev", "none,id=snd", "-device", device])
+    let backend = joined(&[
+        OsStr::new("pipewire,id=snd,out.stream-name="),
+        &escape(OsStr::new(name)),
+    ]);
+    [
+        vec![os("-audiodev"), backend],
+        strings(&["-device", device]),
+    ]
+    .concat()
 }
 
 #[cfg(test)]
@@ -270,7 +284,7 @@ mod tests {
 
     use backplane_config::{Class, Display};
 
-    use super::{GuestLink, Screen, display, guest_services, management};
+    use super::{Audio, AudioModel, GuestLink, Screen, audio, display, guest_services, management};
 
     #[test]
     fn screen_sizes() {
@@ -308,6 +322,22 @@ mod tests {
             let args = display(kind, screen);
             assert_eq!(args.last().unwrap(), device, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn audio_goes_to_pipewire() {
+        let settings = Audio {
+            model: AudioModel::Ac97,
+        };
+        assert_eq!(
+            audio(&settings, "Windows XP, SP3"),
+            [
+                "-audiodev",
+                "pipewire,id=snd,out.stream-name=Windows XP,, SP3",
+                "-device",
+                "AC97,audiodev=snd",
+            ]
+        );
     }
 
     #[test]

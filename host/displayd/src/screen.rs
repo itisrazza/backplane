@@ -12,8 +12,9 @@ const LETTERBOX: Xrgb = Xrgb(0x0000_0000);
 // The menu follows the management UI: a black title bar, a white list, and
 // the selected item in navy.
 const MENU_BORDER: Xrgb = Xrgb(0x0080_8080);
-const MENU_TITLE_BACKGROUND: Xrgb = Xrgb(0x0000_0000);
+const MENU_TITLE_BACKGROUND: Xrgb = Xrgb(0x0040_4040);
 const MENU_TITLE_TEXT: Xrgb = Xrgb(0x00ff_ffff);
+const MENU_SUBTITLE_TEXT: Xrgb = Xrgb(0x00e0_e0e0);
 const MENU_BACKGROUND: Xrgb = Xrgb(0x00ff_ffff);
 const MENU_TEXT: Xrgb = Xrgb(0x0000_0000);
 const MENU_SELECTED_BACKGROUND: Xrgb = Xrgb(0x0000_0080);
@@ -118,10 +119,16 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
     let widest_item = menu
         .items
         .iter()
-        .map(|item| label_offset + font.width_of(&item.label) + MENU_PADDING)
+        .map(|item| label_offset + font.width_of(&item.label) + 1 + MENU_PADDING)
         .max()
         .unwrap_or(0);
-    let width = (font.width_of(&menu.title) + 2 * MENU_PADDING)
+    let subtitle_offset = font.width_of(&menu.title) + 1 + font.glyph_width();
+    let title_width = subtitle_offset
+        + menu
+            .subtitle
+            .as_deref()
+            .map_or(0, |subtitle| font.width_of(subtitle));
+    let width = (title_width + 2 * MENU_PADDING)
         .max(widest_item)
         .max(MENU_MIN_WIDTH);
     let item_count = u32::try_from(menu.items.len()).unwrap_or(u32::MAX);
@@ -150,12 +157,13 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
         MENU_TITLE_BACKGROUND,
     );
     let text_inset = (row_height - font.glyph_height()) / 2;
-    font.draw(
+    draw_title(
         frame,
-        &menu.title,
+        font,
+        menu,
         panel.x + MENU_PADDING,
         panel.y + text_inset,
-        MENU_TITLE_TEXT,
+        subtitle_offset,
     );
 
     let list_top = panel.y + row_height;
@@ -192,7 +200,13 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
                 row_y + icon_inset,
                 colour,
             );
-            font.draw(
+            let draw = if index == menu.selected {
+                Font::draw_bold
+            } else {
+                Font::draw
+            };
+            draw(
+                font,
                 frame,
                 &item.label,
                 panel.x + label_offset,
@@ -200,6 +214,21 @@ fn draw_menu(frame: &mut Frame, font: &mut Font, menu: &menu::View) {
                 colour,
             );
         });
+}
+
+/// The title in bold, and the subtitle after it, `subtitle_offset` along.
+fn draw_title(
+    frame: &mut Frame,
+    font: &mut Font,
+    menu: &menu::View,
+    x: u32,
+    y: u32,
+    subtitle_offset: u32,
+) {
+    font.draw_bold(frame, &menu.title, x, y, MENU_TITLE_TEXT);
+    if let Some(subtitle) = &menu.subtitle {
+        font.draw(frame, subtitle, x + subtitle_offset, y, MENU_SUBTITLE_TEXT);
+    }
 }
 
 fn draw_icon(frame: &mut Frame, icon: Icon, x: u32, y: u32, colour: Xrgb) {

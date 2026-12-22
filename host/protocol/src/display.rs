@@ -57,6 +57,27 @@ pub enum Action {
     PowerOffGuest {
         vm: String,
     },
+    ResetGuest {
+        vm: String,
+    },
+    /// Shut every guest down, then the host.
+    ShutDownHost,
+    /// Shut every guest down, then restart the host.
+    RestartHost,
+    /// Join the saved Wi-Fi network with this SSID.
+    JoinWifi {
+        ssid: String,
+    },
+    SetWifi {
+        enabled: bool,
+    },
+    /// Set the host's output volume, in percent.
+    SetVolume {
+        level: u8,
+    },
+    SetMute {
+        muted: bool,
+    },
 }
 
 /// A VM the menu can offer.
@@ -66,6 +87,54 @@ pub struct VmEntry {
     pub name: String,
     pub class: Class,
     pub running: bool,
+    /// Whether the guest's agent is linked and answering, so the guest offers
+    /// the host's network, sound and battery itself.
+    pub agent: bool,
+}
+
+/// The host's network, sound and battery, which the menu offers like a tray
+/// for guests that cannot. Each is left out when the host cannot tell.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tray {
+    pub network: Option<Network>,
+    pub volume: Option<Volume>,
+    pub battery: Option<Battery>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Network {
+    pub connection: Option<Connection>,
+    pub wifi_enabled: bool,
+    /// Saved Wi-Fi networks in range, strongest first.
+    pub wifi: Vec<WifiNetwork>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Connection {
+    Wired,
+    Wifi { ssid: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WifiNetwork {
+    pub ssid: String,
+    /// From 0 to 100.
+    pub signal: u8,
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Volume {
+    /// In percent; above 100 is amplified.
+    pub level: u8,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Battery {
+    /// In percent.
+    pub charge: u8,
+    pub charging: bool,
 }
 
 /// What `displayd` should show. Sent by `backplaned` when `displayd` connects
@@ -73,9 +142,14 @@ pub struct VmEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Update {
     /// Show this VM. Its display socket is attached as the only descriptor.
-    Foreground { vm: String },
+    Foreground {
+        vm: String,
+    },
     /// No VM is running; show the splash.
     NoForeground,
     /// Every VM and whether it is running, for **Switch to…**.
-    Vms { vms: Vec<VmEntry> },
+    Vms {
+        vms: Vec<VmEntry>,
+    },
+    Tray(Tray),
 }

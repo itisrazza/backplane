@@ -57,4 +57,11 @@ impl Font {
             left = left.saturating_add(glyph_width);
         }
     }
+
+    /// Draws `text` in bold, by drawing it twice, a pixel apart. It is a
+    /// pixel wider than [`Self::width_of`] says.
+    pub fn draw_bold(&mut self, frame: &mut Frame, text: &str, x: u32, y: u32, colour: Xrgb) {
+        self.draw(frame, text, x, y, colour);
+        self.draw(frame, text, x + 1, y, colour);
+    }
 }

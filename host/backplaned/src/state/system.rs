@@ -3,7 +3,7 @@
 mod activity;
 mod information;
 mod parse;
-mod power;
+pub(super) mod power;
 
 use std::{
     fs, io, mem,

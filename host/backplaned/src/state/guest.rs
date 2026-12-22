@@ -396,7 +396,7 @@ impl State {
             .map(|index| self.guests.links.swap_remove(index));
         self.guests.links.push(link);
         if replaced.is_some_and(|replaced| replaced.session.is_some()) {
-            self.publish_vms();
+            self.vms_changed();
         }
     }
 
@@ -435,7 +435,7 @@ impl State {
             self.guest_link_ended(&vm, transport, &error, now);
         }
         if changed {
-            self.publish_vms();
+            self.vms_changed();
         }
         requests
     }
@@ -545,7 +545,7 @@ impl State {
             self.guest_link_ended(&vm, transport, &error, now);
         }
         if changed {
-            self.publish_vms();
+            self.vms_changed();
         }
     }
 

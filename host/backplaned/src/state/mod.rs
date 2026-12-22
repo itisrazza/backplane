@@ -15,6 +15,7 @@ mod environments;
 mod guest;
 mod network;
 mod system;
+mod tray;
 mod usb;
 
 use backplane_config::{UsbId, Vm};
@@ -39,7 +40,7 @@ use crate::{
 
 use self::{
     control::Control, devices::Devices, environments::Environments, guest::Guests,
-    network::Network, system::System, usb::Tracked,
+    network::Network, system::System, tray::Tray, usb::Tracked,
 };
 
 pub(crate) use self::guest::leave_out_cid_clashes;
@@ -87,6 +88,16 @@ pub struct State {
     system: System,
     network: Network,
     guests: Guests,
+    tray: Tray,
+    /// What to do with the host once every VM has shut down, when the menu
+    /// asked for it.
+    host_power: Option<HostPower>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostPower {
+    PowerOff,
+    Reboot,
 }
 
 impl State {
@@ -118,6 +129,8 @@ impl State {
             system: System::default(),
             network: Network::default(),
             guests: Guests::default(),
+            tray: Tray::default(),
+            host_power: None,
         };
         state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
         state.adopt_usb();
@@ -272,6 +285,7 @@ impl State {
             self.system_next_tick(),
             self.network_next_tick(),
             self.guests_next_tick(),
+            self.tray_next_tick(),
         ]
         .into_iter()
         .flatten()
@@ -284,6 +298,7 @@ impl State {
         self.system_tick(now);
         self.network_tick(now);
         self.guests_tick(now);
+        self.tray_tick(now);
     }
 
     fn running_rules(&self) -> Vec<Running<'_>> {
@@ -326,7 +341,10 @@ impl State {
 
     fn add_display(&mut self, mut display: Connection) {
         info!("displayd connected");
-        if self.send_vms(&mut display) && self.send_foreground(&mut display) {
+        if self.send_vms(&mut display)
+            && self.send_foreground(&mut display)
+            && self.send_tray(&mut display)
+        {
             self.displays.push(display);
         }
     }
@@ -347,6 +365,9 @@ impl State {
                 name: vm.definition.name.clone(),
                 class: vm.definition.class,
                 running: self.is_running(&vm.id),
+                agent: self
+                    .guest_status(&vm.id)
+                    .is_some_and(|guest| guest.responsive),
             })
             .collect();
         keep_display(display.send(&Update::Vms { vms }, &[]))
@@ -420,6 +441,27 @@ impl State {
             Action::PowerOffGuest { vm } => {
                 self.request(&vm, &Request::PowerOff);
             }
+            Action::ResetGuest { vm } => {
+                self.request(&vm, &Request::Reset);
+            }
+            Action::ShutDownHost => self.shut_down_host(HostPower::PowerOff),
+            Action::RestartHost => self.shut_down_host(HostPower::Reboot),
+            Action::JoinWifi { .. }
+            | Action::SetWifi { .. }
+            | Action::SetVolume { .. }
+            | Action::SetMute { .. } => self.change_tray(action),
+        }
+    }
+
+    /// Shuts every guest down; the host follows once they have.
+    fn shut_down_host(&mut self, power: HostPower) {
+        self.host_power = Some(power);
+        let running: Vec<String> = self.running.iter().map(|vm| vm.id.clone()).collect();
+        if running.is_empty() {
+            self.on_idle();
+        }
+        for id in running {
+            self.request(&id, &Request::PowerDown);
         }
     }
 
@@ -521,14 +563,18 @@ impl State {
             error!(path = %marker.display(), %error, "failed to remove the started marker");
         }
         if !self.power_off_when_idle {
-            info!("every VM has shut down; leaving the host running");
+            info!(asked = ?self.host_power, "every VM has shut down; leaving the host running");
             return;
         }
-        info!("every VM has shut down; powering off the host");
-        match Command::new("systemctl").arg("poweroff").status() {
+        let command = match self.host_power {
+            Some(HostPower::Reboot) => "reboot",
+            Some(HostPower::PowerOff) | None => "poweroff",
+        };
+        info!(command, "every VM has shut down; powering off the host");
+        match Command::new("systemctl").arg(command).status() {
             Ok(status) if status.success() => {}
-            Ok(status) => error!(%status, "systemctl poweroff failed"),
-            Err(error) => error!(%error, "failed to run systemctl poweroff"),
+            Ok(status) => error!(command, %status, "systemctl failed"),
+            Err(error) => error!(command, %error, "failed to run systemctl"),
         }
     }
 }

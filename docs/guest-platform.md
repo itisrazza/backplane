@@ -108,7 +108,7 @@ This needs an NDIS 5.1 miniport built with WDK 7.1, the last driver kit that tar
 
 ## Audio
 
-QEMU sends guest audio to the host's sound device. How several running VMs share the speakers is an [open question](roadmap.md#open-questions).
+QEMU sends guest audio to the host's PipeWire, one stream per VM named after it, so the host's volume, which the [interrupt menu](interrupt-menu.md#tray-items) sets, applies to every guest. For now PipeWire mixes every running VM; whether only the foreground VM should be heard is an [open question](roadmap.md#open-questions).
 
 ## Time and power
 
