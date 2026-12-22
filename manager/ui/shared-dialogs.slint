@@ -118,14 +118,26 @@ export component FileDialog inherits SharedDialog {
     }
 }
 
-export component EnvironmentPickerDialog inherits SharedDialog {
+export component EnvironmentPickerDialog inherits Dialog {
     in property <string> purpose;
     in-out property <int> selected: 0;
+    /// Choose was pressed, with the row at this index of
+    /// `Data.environment-choices` selected.
+    callback chosen(int);
 
     width: 420px;
     title: "Choose an environment";
     icon: Icons.box-fill;
     buttons: [{ label: "Cancel" }, { label: "Choose", default: true }];
+    button-clicked(index) => {
+        if index == 1 {
+            root.chosen(root.selected);
+        }
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
 
     Text {
         text: root.purpose;

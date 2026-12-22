@@ -4,7 +4,7 @@ import { Icons } from "icons.slint";
 import { TopBar } from "top-bar.slint";
 import { EnvironmentsPage } from "environments.slint";
 import { MediaPage } from "media.slint";
-import { DevicesPage } from "devices.slint";
+import { DevicesPage, DeviceCommands } from "devices.slint";
 import { NetworkPage } from "network.slint";
 import { SystemPage } from "system.slint";
 import { FirstRun } from "first-run.slint";
@@ -21,6 +21,7 @@ import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } fro
 import { PowerMenu, PowerCommand, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
 export { PowerCommand, Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine, Series, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { DeviceCommands }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -201,7 +202,10 @@ export component Manager inherits Window {
         if Navigation.overlay == Overlay.environment-picker: EnvironmentPickerDialog {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            purpose: "Redirect [USB serial adapter] to";
+            purpose: DeviceCommands.picker-purpose;
+            chosen(row) => {
+                DeviceCommands.redirect(row);
+            }
         }
         if Navigation.overlay == Overlay.error-details: ErrorDialog {
             x: (parent.width - self.width) / 2;

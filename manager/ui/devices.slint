@@ -1,10 +1,30 @@
 import { Theme, Icon, GroupTitle } from "theme.slint";
 import { Icons, LargeIcons } from "icons.slint";
-import { Bevel, BevelButton, PageHeader, PropertyTabs, SettingsFooter } from "widgets.slint";
-import { CheckBox, RadioButton, Dropdown, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { Bevel, BevelButton, PageHeader, PropertyTabs } from "widgets.slint";
+import { CheckBox, RadioButton, ValueRow, GroupBox, InfoStrip } from "forms.slint";
 import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
 import { Data, Device } from "data.slint";
 import { Navigation, Overlay } from "state.slint";
+
+/// The page's commands, which the program sends to the host.
+export global DeviceCommands {
+    /// The port path of the USB device the environment picker redirects.
+    in-out property <string> redirecting;
+    /// What the environment picker says it is for.
+    in-out property <string> picker-purpose: "Redirect [USB serial adapter] to";
+    /// Redirect the USB device `redirecting` to the environment at this
+    /// index of `Data.environments`.
+    callback redirect(int);
+    /// Return the USB device at this port path to the primary environment.
+    callback return-device(string);
+
+    /// Opens the environment picker to redirect `device`.
+    public function choose-target(device: Device) {
+        self.redirecting = device.port;
+        self.picker-purpose = "Redirect \{device.name} to";
+        Navigation.overlay = Overlay.environment-picker;
+    }
+}
 
 component DeviceRow inherits CompactRow {
     in property <int> section;
@@ -143,49 +163,37 @@ component GeneralTab inherits VerticalLayout {
     }
 }
 
-/// Where a USB device goes when it is plugged in.
+/// Where a USB device goes. The assignment rules decide, except that a
+/// device bound for the primary environment can be redirected by hand.
 component AssignmentTab inherits VerticalLayout {
-    in-out property <int> choice: 1;
+    in property <Device> device;
 
     spacing: 12px;
 
     RadioButton {
         label: "Kept by the host";
-        checked: root.choice == 0;
-        clicked => {
-            root.choice = 0;
-        }
+        checked: !root.device.can-redirect;
     }
     RadioButton {
         label: "Goes to the running primary environment";
-        checked: root.choice == 1;
+        checked: root.device.can-redirect && !root.device.redirected;
         clicked => {
-            root.choice = 1;
+            if root.device.redirected {
+                DeviceCommands.return-device(root.device.port);
+            }
         }
     }
     RadioButton {
-        label: "Redirected to a portable environment";
-        checked: root.choice == 2;
+        label: "Redirected to a portable environment…";
+        checked: root.device.redirected;
         clicked => {
-            root.choice = 2;
+            if root.device.can-redirect {
+                DeviceCommands.choose-target(root.device);
+            }
         }
-    }
-    FormRow {
-        label: "Environment";
-
-        Dropdown {
-            width: 220px;
-            options: ["Windows XP", "Windows 2000", "Windows 7"];
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-    }
-    CheckBox {
-        label: "Always keep this device on the host (usb.keep)";
     }
     InfoStrip {
-        text: "The host cannot browse this drive while an environment has it.";
+        text: root.device.can-redirect ? "Redirect it to a running portable environment, or return it to the primary one." : "Hubs, keyboards and mice, and the devices the assignment rules keep, stay on the host.";
     }
 }
 
@@ -223,11 +231,9 @@ component BluetoothTab inherits VerticalLayout {
     }
 }
 
-/// Tabs over a padded column, with Revert and Apply under them when the tab
-/// has settings.
+/// Tabs over a padded column.
 component DeviceTabs inherits VerticalLayout {
     in property <[string]> tabs;
-    in property <bool> settings;
 
     PropertyTabs {
         tabs: root.tabs;
@@ -244,8 +250,6 @@ component DeviceTabs inherits VerticalLayout {
 
         @children
     }
-
-    if root.settings: SettingsFooter { }
 }
 
 component UsbDetails inherits VerticalLayout {
@@ -257,24 +261,33 @@ component UsbDetails inherits VerticalLayout {
 
         BevelButton {
             icon: Icons.box-arrow-up-right;
-            label: "Release";
+            label: "Redirect…";
+            enabled: root.device.can-redirect;
+            clicked => {
+                DeviceCommands.choose-target(root.device);
+            }
         }
         BevelButton {
-            icon: Icons.arrow-clockwise;
-            label: "Rescan";
+            icon: Icons.arrow-left;
+            label: "Return";
+            enabled: root.device.redirected;
+            clicked => {
+                DeviceCommands.return-device(root.device.port);
+            }
         }
     }
 
     DeviceTabs {
         vertical-stretch: 1;
         tabs: ["General", "Assignment", "Details", "Events"];
-        settings: Navigation.device-tab == 1;
 
         if Navigation.device-tab == 0: GeneralTab {
             device: root.device;
             large-icon: LargeIcons.usb-plug;
         }
-        if Navigation.device-tab == 1: AssignmentTab { }
+        if Navigation.device-tab == 1: AssignmentTab {
+            device: root.device;
+        }
     }
 }
 
@@ -326,20 +339,11 @@ component BuiltInDetails inherits VerticalLayout {
 
 component AssignmentRules inherits VerticalLayout {
     in-out property <int> selected: 0;
-    in-out property <bool> keep;
 
     PageHeader {
         title: "Assignment rules";
         subtitle: "Where USB devices go when they are plugged in";
-
-        BevelButton {
-            icon: Icons.plus-lg;
-            label: "Add rule";
-        }
-        BevelButton {
-            icon: Icons.trash;
-            label: "Remove";
-        }
+        commands: false;
     }
 
     VerticalLayout {
@@ -352,35 +356,15 @@ component AssignmentRules inherits VerticalLayout {
         alignment: start;
 
         ListView {
-            height: 124px;
-            columns: [{ title: "ID", width: 96px }, { title: "Device" }, { title: "Rule", width: 140px }];
+            height: 196px;
+            columns: [{ title: "ID", width: 96px }, { title: "Device" }, { title: "Rule", width: 180px }];
             rows: Data.device-rules;
             selected <=> root.selected;
         }
-        GroupBox {
-            title: "Everything else";
-
-            RadioButton {
-                label: "Goes to the running primary environment";
-                checked: !root.keep;
-                clicked => {
-                    root.keep = false;
-                }
-            }
-            RadioButton {
-                label: "Stays on the host until assigned by hand";
-                checked: root.keep;
-                clicked => {
-                    root.keep = true;
-                }
-            }
-        }
         InfoStrip {
-            text: "Hubs, keyboards and mice always stay on the host. Rules are usb.keep in settings.";
+            text: "To keep a device on the host, list its ID under [usb] keep in the host settings.";
         }
     }
-
-    SettingsFooter { }
 }
 
 export component DevicesPage inherits HorizontalLayout {

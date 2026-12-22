@@ -25,13 +25,11 @@ pub fn show(data: &Data, icons: &Icons) {
     }]));
     data.set_built_in_devices(model(built_in(icons)));
     data.set_device_rules(plain(&[
-        &[
-            "046d:c52b",
-            "Logitech Unifying receiver",
-            "Keep on the host",
-        ],
-        &["0bda:8153", "USB Ethernet adapter", "Keep on the host"],
-        &["1a86:7523", "[USB serial adapter]", "Keep on the host"],
+        &["Any", "Hubs", "Kept by the host"],
+        &["Any", "Keyboards and mice", "Kept by the host"],
+        &["0bda:8153", "USB Ethernet adapter", "Kept by the host"],
+        &["1a86:7523", "[USB serial adapter]", "Kept by the host"],
+        &["Any", "Everything else", "Primary environment"],
     ]));
     data.set_nearby_bluetooth(rows(&[
         (icons.get_headphones(), 0, &["[keyboard]", "Strong"]),
@@ -56,6 +54,7 @@ fn usb_device(icon: Image, name: &str, class: &str) -> Device {
             &["Speed", "High speed (480 Mbit/s)"],
             &["Port", "Bus 1, port 3"],
         ]),
+        can_redirect: true,
         ..Device::default()
     }
 }

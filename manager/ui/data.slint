@@ -69,6 +69,11 @@ export struct Device {
     second-title: string,
     second: [ListRow],
     note: string,
+    /// For a USB device: its port path, which names it to the host, whether
+    /// it may be redirected to a portable environment, and whether it is.
+    port: string,
+    can-redirect: bool,
+    redirected: bool,
 }
 
 export struct VirtualNetwork {
