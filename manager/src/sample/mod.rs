@@ -75,6 +75,7 @@ pub fn show_sample(manager: &Manager) {
         (icons.get_box_fill(), 2, &["Visual Studio 2008", "[date]"]),
         (icons.get_box_fill(), 2, &["Current state", "now"]),
     ]));
+    crate::load_editor(manager);
     data.set_operating_systems(plain(&[
         &["Windows XP", "pc · cirrus · RTL8139 · SB16"],
         &["Windows 2000", "pc · cirrus · NE2000 · SB16"],

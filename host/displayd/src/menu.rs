@@ -523,6 +523,7 @@ mod tests {
         WifiNetwork {
             ssid: ssid.to_owned(),
             signal,
+            secured: true,
             connected,
         }
     }

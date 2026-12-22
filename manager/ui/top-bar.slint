@@ -165,14 +165,14 @@ export component TopBar inherits Rectangle {
 
             HorizontalLayout {
                 if root.has-wifi: StatusIcon {
-                    icon: Icons.wifi;
+                    icon: Data.wifi-on ? Icons.wifi : Icons.wifi-off;
                     open: root.open-item == StatusItem.wifi;
                     clicked => {
                         root.status-clicked(StatusItem.wifi);
                     }
                 }
                 StatusIcon {
-                    icon: Icons.volume-up-fill;
+                    icon: Data.muted || !Data.has-sound ? Icons.volume-mute : Icons.volume-up-fill;
                     open: root.open-item == StatusItem.volume;
                     clicked => {
                         root.status-clicked(StatusItem.volume);

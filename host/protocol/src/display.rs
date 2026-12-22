@@ -120,6 +120,8 @@ pub struct WifiNetwork {
     pub ssid: String,
     /// From 0 to 100.
     pub signal: u8,
+    /// Whether it needs a password or other credentials.
+    pub secured: bool,
     pub connected: bool,
 }
 

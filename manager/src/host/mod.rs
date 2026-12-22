@@ -7,6 +7,8 @@ mod environments;
 mod network;
 mod system;
 
+pub use environments::load_editor;
+
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, PoisonError},
@@ -91,6 +93,7 @@ pub fn clear_live(manager: &Manager) {
     devices::clear(manager);
     system::clear(manager);
     network::clear(manager);
+    manager.global::<Data>().set_previews(false);
 }
 
 /// Shows `backplaned`'s state in `manager` and sends it the commands given
@@ -178,18 +181,28 @@ fn refused(weak: &slint::Weak<Manager>, request: &Request, reason: String) {
     warn!(?request, reason, "backplaned refused a request");
     let title = format!("Could not {}", describe(request));
     let shown = weak.upgrade_in_event_loop(move |manager| {
-        let data = manager.global::<Data>();
-        data.set_error_title(title.into());
-        data.set_error_heading("Backplane refused the request".into());
-        data.set_error_text("It gave this reason:".into());
-        data.set_error_details(reason.into());
-        manager
-            .global::<Navigation>()
-            .set_overlay(Overlay::ErrorDetails);
+        show_error(
+            &manager,
+            &title,
+            "Backplane refused the request",
+            "It gave this reason:",
+            &reason,
+        );
     });
     if let Err(error) = shown {
         warn!(%error, "failed to show the error");
     }
+}
+
+fn show_error(manager: &Manager, title: &str, heading: &str, text: &str, details: &str) {
+    let data = manager.global::<Data>();
+    data.set_error_title(title.into());
+    data.set_error_heading(heading.into());
+    data.set_error_text(text.into());
+    data.set_error_details(details.into());
+    manager
+        .global::<Navigation>()
+        .set_overlay(Overlay::ErrorDetails);
 }
 
 /// What `request` asked for, after "Could not".

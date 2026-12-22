@@ -7,6 +7,7 @@ import { SegmentedProgress } from "meters.slint";
 import { Dialog, AlertBody, AlertKind } from "dialog.slint";
 import { Data } from "data.slint";
 import { Navigation } from "state.slint";
+import { EnvironmentEditor } from "environment-editor.slint";
 
 /// A dialogue any page can open, closed by any of its buttons.
 component SharedDialog inherits Dialog {
@@ -228,7 +229,7 @@ export component ProgressDialog inherits SharedDialog {
     }
 }
 
-export component UnsavedChangesDialog inherits SharedDialog {
+export component UnsavedChangesDialog inherits Dialog {
     width: 440px;
     title: "Unsaved changes";
     icon: Icons.question-circle;
@@ -236,8 +237,21 @@ export component UnsavedChangesDialog inherits SharedDialog {
 
     AlertBody {
         kind: AlertKind.question;
-        title: "Apply the changes to Windows XP's hardware?";
-        text: "You changed Memory. Leaving this page without applying throws them away.";
+        title: "Apply the changes to \{EnvironmentEditor.saved.name}?";
+        text: "Choosing another environment without applying them throws them away.";
+    }
+
+    button-clicked(index) => {
+        Navigation.close-overlay();
+        if index == 2 {
+            EnvironmentEditor.apply();
+        }
+        if index != 1 {
+            EnvironmentEditor.select-next();
+        }
+    }
+    close => {
+        Navigation.close-overlay();
     }
 }
 

@@ -6,6 +6,7 @@ import { Field, TextArea, Dropdown, CheckBox, RadioButton, Slider, FormRow, Valu
 import { ListView, ListColumn, SidebarHeading, CompactRow, CategoryList } from "lists.slint";
 import { Data, Environment } from "data.slint";
 import { Navigation, Overlay } from "state.slint";
+import { EnvironmentEditor } from "environment-editor.slint";
 
 component EnvironmentsSidebar inherits Sidebar {
     for group in [false, true]: VerticalLayout {
@@ -20,7 +21,7 @@ component EnvironmentsSidebar inherits Sidebar {
                 detail: environment.status;
                 selected: index == Navigation.environment;
                 clicked => {
-                    Navigation.environment = index;
+                    EnvironmentEditor.select(index);
                 }
             }
         }
@@ -367,7 +368,10 @@ component MemoryPane inherits VerticalLayout {
         }
         Field {
             width: 80px;
-            text: root.environment.memory-mib;
+            text <=> EnvironmentEditor.memory;
+            edited(text) => {
+                EnvironmentEditor.place-memory(text.to-float());
+            }
         }
         Text {
             text: "MiB";
@@ -376,7 +380,10 @@ component MemoryPane inherits VerticalLayout {
     }
 
     Slider {
-        value: Math.clamp(Math.log(root.environment.memory-mib / 128, 2) / 4, 0, 1);
+        value <=> EnvironmentEditor.memory-position;
+        moved => {
+            EnvironmentEditor.take-memory();
+        }
         marks: ["128", "256", "512", "1024", "2048"];
     }
 
@@ -454,21 +461,19 @@ component RadioGroup inherits GroupBox {
 }
 
 component DisplayPane inherits VerticalLayout {
-    in property <Environment> environment;
-
     spacing: 12px;
     alignment: start;
 
     RadioGroup {
         title: "Adapter";
         options: ["Standard VGA (std)", "Cirrus Logic GD5446 (cirrus)", "Bochs display (bochs)", "virtio-gpu (virtio_gpu)"];
-        current: root.environment.display-index;
+        current <=> EnvironmentEditor.display;
     }
 
     RadioGroup {
         title: "Machine";
         options: ["PC, i440FX (pc)", "Q35 (q35)"];
-        current: root.environment.machine-index;
+        current <=> EnvironmentEditor.machine;
     }
 
     InfoStrip {
@@ -484,11 +489,11 @@ component NetworkPane inherits VerticalLayout {
 
     RadioGroup {
         title: "Adapter";
-        options: ["Realtek RTL8139 (rtl8139)", "NE2000, ISA (ne2k_isa)", "Intel PRO/1000 (e1000)"];
-        current: root.environment.network-index;
+        options: ["Realtek RTL8139 (rtl8139)", "NE2000, ISA (ne2k_isa)", "Intel PRO/1000 (e1000)", "None"];
+        current <=> EnvironmentEditor.network;
     }
 
-    FormRow {
+    if Data.previews: FormRow {
         label: "Connected to";
 
         Dropdown {
@@ -505,10 +510,11 @@ component NetworkPane inherits VerticalLayout {
             horizontal-stretch: 1;
             // QEMU's default for the first adapter.
             text: root.environment.network-index >= 0 ? "52:54:00:12:34:56" : "";
+            read-only: true;
         }
     }
 
-    CheckBox {
+    if Data.previews: CheckBox {
         label: "Cable connected";
         checked: root.environment.network-index >= 0;
     }
@@ -525,6 +531,17 @@ component ValuePane inherits VerticalLayout {
     ValueRow {
         label: root.label;
         value: root.value;
+    }
+}
+
+/// Applies or reverts the changes on any of the environment's tabs.
+component EnvironmentFooter inherits SettingsFooter {
+    changed: EnvironmentEditor.changed;
+    revert => {
+        EnvironmentEditor.revert();
+    }
+    apply => {
+        EnvironmentEditor.apply();
     }
 }
 
@@ -576,9 +593,7 @@ component HardwareTab inherits VerticalLayout {
             if Navigation.hardware-category == 1: MemoryPane {
                 environment: root.environment;
             }
-            if Navigation.hardware-category == 2: DisplayPane {
-                environment: root.environment;
-            }
+            if Navigation.hardware-category == 2: DisplayPane { }
             if Navigation.hardware-category == 3: DisksPane {
                 environment: root.environment;
             }
@@ -604,10 +619,10 @@ component HardwareTab inherits VerticalLayout {
         }
     }
 
-    SettingsFooter { }
+    EnvironmentFooter { }
 }
 
-component BootTab inherits VerticalLayout {
+component BootSettings inherits VerticalLayout {
     in property <Environment> environment;
 
     padding-top: 12px;
@@ -622,11 +637,14 @@ component BootTab inherits VerticalLayout {
 
         CheckBox {
             label: "Default primary environment";
-            checked: root.environment.default;
+            checked <=> EnvironmentEditor.default;
+            // Another environment becoming the default is what ends this.
+            enabled: !root.environment.portable && !root.environment.default;
         }
         CheckBox {
             label: "Autostart (portable environments only)";
-            checked: root.environment.autostart;
+            checked <=> EnvironmentEditor.autostart;
+            enabled: root.environment.portable;
         }
     }
 
@@ -636,6 +654,7 @@ component BootTab inherits VerticalLayout {
         CheckBox {
             label: "Boot a Linux kernel directly, without firmware";
             checked: root.environment.kernel-image != "";
+            enabled: false;
         }
         FormRow {
             label: "Kernel image";
@@ -643,6 +662,7 @@ component BootTab inherits VerticalLayout {
             Field {
                 horizontal-stretch: 1;
                 text: root.environment.kernel-image;
+                read-only: true;
                 placeholder: "[path in the environment's folder]";
             }
         }
@@ -652,6 +672,7 @@ component BootTab inherits VerticalLayout {
             Field {
                 horizontal-stretch: 1;
                 text: root.environment.initrd;
+                read-only: true;
                 placeholder: "[optional]";
             }
         }
@@ -661,6 +682,7 @@ component BootTab inherits VerticalLayout {
             Field {
                 horizontal-stretch: 1;
                 text: root.environment.command-line;
+                read-only: true;
                 placeholder: "[optional]";
             }
         }
@@ -675,10 +697,26 @@ component BootTab inherits VerticalLayout {
             Field {
                 horizontal-stretch: 1;
                 text: root.environment.extra-args;
+                read-only: true;
                 placeholder: "[passed as they are, after Backplane's own]";
             }
         }
     }
+
+    if !Data.previews: InfoStrip {
+        text: "The kernel and the extra arguments can only be changed in the environment's vm.toml file.";
+    }
+}
+
+component BootTab inherits VerticalLayout {
+    in property <Environment> environment;
+
+    BootSettings {
+        vertical-stretch: 1;
+        environment: root.environment;
+    }
+
+    EnvironmentFooter { }
 }
 
 component SnapshotList inherits HorizontalLayout {

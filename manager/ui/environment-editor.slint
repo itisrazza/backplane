@@ -1,0 +1,80 @@
+import { Data, Environment } from "data.slint";
+import { Navigation, Overlay } from "state.slint";
+
+/// The selected environment's settings as they are being edited, until they
+/// are applied or reverted.
+export global EnvironmentEditor {
+    /// The environment as the host last described it.
+    in-out property <Environment> saved;
+    /// In MiB, as typed.
+    in-out property <string> memory;
+    /// Where that is on the memory slider, from 0 to 1.
+    in-out property <float> memory-position;
+    /// Indices into the Hardware tab's options.
+    in-out property <int> machine;
+    in-out property <int> display;
+    /// The last option, 3, is no adapter.
+    in-out property <int> network;
+    in-out property <bool> autostart;
+    in-out property <bool> default;
+    out property <bool> changed: root.memory != root.saved.memory-mib || root.machine != root.saved.machine-index || root.display != root.saved.display-index || root.network != root.network-option(root.saved) || root.autostart != root.saved.autostart || root.default != root.saved.default;
+    /// The environment to select once the changes are applied or discarded.
+    in-out property <int> next: -1;
+
+    /// Send the changes to the host.
+    callback apply();
+
+    pure function network-option(environment: Environment) -> int {
+        environment.network-index < 0 ? 3 : environment.network-index
+    }
+
+    /// Starts again from what the host says of `environment`.
+    public function load(environment: Environment) {
+        root.saved = environment;
+        root.memory = environment.memory-mib;
+        root.place-memory(environment.memory-mib);
+        root.machine = environment.machine-index;
+        root.display = environment.display-index;
+        root.network = root.network-option(environment);
+        root.autostart = environment.autostart;
+        root.default = environment.default;
+    }
+
+    public function revert() {
+        root.load(root.saved);
+    }
+
+    /// The slider runs from 128 MiB to 2048 MiB, doubling at each mark.
+    public function place-memory(mib: float) {
+        root.memory-position = Math.clamp(Math.log(max(mib, 1) / 128, 2) / 4, 0, 1);
+    }
+
+    /// Takes the memory from the slider, to the nearest 16 MiB.
+    public function take-memory() {
+        root.memory = round(8 * Math.pow(2, root.memory-position * 4)) * 16;
+    }
+
+    /// Selects the environment at `index`, asking first if that would lose
+    /// changes to this one.
+    public function select(index: int) {
+        if index == Navigation.environment {
+            return;
+        }
+        if root.changed {
+            root.next = index;
+            Navigation.overlay = Overlay.unsaved-changes;
+        } else {
+            Navigation.environment = index;
+            root.load(Data.environments[index]);
+        }
+    }
+
+    /// Selects the environment `select` was asked for, without the changes.
+    public function select-next() {
+        if root.next >= 0 && root.next < Data.environments.length {
+            Navigation.environment = root.next;
+            root.load(Data.environments[root.next]);
+        }
+        root.next = -1;
+    }
+}

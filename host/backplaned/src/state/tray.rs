@@ -180,6 +180,8 @@ impl State {
                 }
                 Ok(Some(status)) => {
                     warn!(?action, %status, "failed to change the tray");
+                    // Sends the tray again, to those who expected the change.
+                    self.tray.sent = None;
                     false
                 }
                 Err(error) => {
@@ -269,7 +271,7 @@ fn read_network() -> Result<(Network, Vec<(String, String)>), Error> {
         &[
             "-t",
             "-f",
-            "ACTIVE,SSID,SIGNAL",
+            "ACTIVE,SSID,SIGNAL,SECURITY",
             "device",
             "wifi",
             "list",
@@ -331,9 +333,11 @@ fn wired_connected(devices: &str) -> bool {
 fn wifi_networks(visible: &str, saved: &[(String, String)]) -> Vec<WifiNetwork> {
     let mut networks: Vec<WifiNetwork> = terse(visible)
         .filter_map(|fields| match fields.as_slice() {
-            [active, ssid, signal] => Some(WifiNetwork {
+            [active, ssid, signal, security] => Some(WifiNetwork {
                 ssid: ssid.clone(),
                 signal: signal.parse().unwrap_or(0),
+                // nmcli writes nothing, or two dashes, for an open network.
+                secured: !matches!(security.as_str(), "" | "--"),
                 connected: active == "yes",
             }),
             _ => None,
@@ -450,20 +454,25 @@ mod tests {
 
     #[test]
     fn saved_networks_in_range() {
-        let visible = "no:Home:75\nyes:Home:72\nno::59\nno:Cafe:40\nno:Neighbour:90\n";
+        let visible =
+            "no:Home:75:WPA2\nyes:Home:72:WPA2 WPA3\nno::59:\nno:Cafe:40:\nno:Neighbour:90:WPA2\n";
         let saved = [
             ("Home".to_owned(), "Home".to_owned()),
             ("Cafe wifi".to_owned(), "Cafe".to_owned()),
             ("Office".to_owned(), "Office".to_owned()),
         ];
-        let network = |ssid: &str, signal, connected| WifiNetwork {
+        let network = |ssid: &str, signal, secured, connected| WifiNetwork {
             ssid: ssid.to_owned(),
             signal,
+            secured,
             connected,
         };
         assert_eq!(
             wifi_networks(visible, &saved),
-            [network("Home", 72, true), network("Cafe", 40, false)]
+            [
+                network("Home", 72, true, true),
+                network("Cafe", 40, false, false)
+            ]
         );
     }
 

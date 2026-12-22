@@ -9,14 +9,18 @@ use std::{
 use backplane_protocol::control::{
     Class, Request, VmStatus,
     environments::{
-        self, AudioModel, Details, Disk, Display, GuestServices, Machine, NicModel, Rtc,
+        self, AudioModel, Configuration, Details, Disk, Display, GuestServices, Machine, NicModel,
+        Rtc,
     },
 };
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use tracing::warn;
 
-use super::Link;
-use crate::{Data, Environment, Icons, ListRow, Manager, Navigation, PowerCommand};
+use super::{Link, show_error};
+use crate::{
+    Data, Environment, EnvironmentEditor, HostCommands, Icons, ListRow, Manager, Navigation,
+    PowerCommand,
+};
 
 pub(super) fn connect(manager: &Manager, link: &Link) {
     let weak = manager.as_weak();
@@ -52,6 +56,103 @@ pub(super) fn connect(manager: &Manager, link: &Link) {
             PowerCommand::PowerOff => Request::PowerOff { vm },
         });
     });
+
+    let weak = manager.as_weak();
+    let sender = link.clone();
+    manager.global::<EnvironmentEditor>().on_apply(move || {
+        if let Some(manager) = weak.upgrade() {
+            apply(&manager, &sender);
+        }
+    });
+
+    let weak = manager.as_weak();
+    let sender = link.clone();
+    manager
+        .global::<HostCommands>()
+        .on_return_to_primary(move || {
+            let primary = weak.upgrade().and_then(|manager| {
+                manager
+                    .global::<Data>()
+                    .get_environments()
+                    .iter()
+                    .find(|environment| environment.running && !environment.portable)
+            });
+            if let Some(primary) = primary {
+                sender.send(Request::SwitchTo {
+                    vm: primary.id.to_string(),
+                });
+            }
+        });
+}
+
+/// Sends the editor's changes.
+fn apply(manager: &Manager, link: &Link) {
+    let editor = manager.global::<EnvironmentEditor>();
+    let vm = editor.get_saved().id.to_string();
+    let choices = Choices {
+        memory: editor.get_memory().into(),
+        machine: editor.get_machine(),
+        display: editor.get_display(),
+        network: editor.get_network(),
+        autostart: editor.get_autostart(),
+    };
+    let Some(configuration) = configuration(&choices) else {
+        show_error(
+            manager,
+            &format!("Could not change {vm}"),
+            "The memory is not a whole number",
+            "Give it in MiB, such as 512. This was typed:",
+            &choices.memory,
+        );
+        return;
+    };
+    link.send(Request::Environments(environments::Request::Configure {
+        vm: vm.clone(),
+        configuration,
+    }));
+    if editor.get_default() && !editor.get_saved().default {
+        link.send(Request::Environments(environments::Request::SetDefault {
+            vm,
+        }));
+    }
+}
+
+/// What the Hardware and Boot tabs have chosen: the memory as typed, and the
+/// indices of the options.
+#[derive(Debug, Clone)]
+struct Choices {
+    memory: String,
+    machine: i32,
+    display: i32,
+    network: i32,
+    autostart: bool,
+}
+
+/// The choices as the control API takes them, or none if the memory is not
+/// a number.
+fn configuration(choices: &Choices) -> Option<Configuration> {
+    let at = |index: i32| usize::try_from(index).ok();
+    Some(Configuration {
+        memory: choices.memory.trim().parse().ok()?,
+        machine: *MACHINES.get(at(choices.machine)?)?,
+        display: *DISPLAYS.get(at(choices.display)?)?,
+        // The option after the last adapter is no adapter.
+        network: at(choices.network).and_then(|index| ADAPTERS.get(index).copied()),
+        autostart: choices.autostart,
+    })
+}
+
+/// Shows the selected environment's settings in the editor. Changes being
+/// made to that environment are kept.
+pub fn load_editor(manager: &Manager) {
+    let editor = manager.global::<EnvironmentEditor>();
+    let selected =
+        listed_at(manager, manager.global::<Navigation>().get_environment()).unwrap_or_default();
+    if editor.get_changed() && editor.get_saved().id == selected.id {
+        editor.set_saved(selected);
+    } else {
+        editor.invoke_load(selected);
+    }
 }
 
 /// Removes every environment, as on a new machine. Backplane has no
@@ -63,6 +164,7 @@ pub(super) fn clear(manager: &Manager) {
     data.set_snapshots(model(Vec::new()));
     data.set_has_primary(false);
     data.set_has_portable(false);
+    load_editor(manager);
 }
 
 #[allow(
@@ -87,7 +189,10 @@ pub(super) fn replied(
 
 /// What `request` asked for, after "Could not".
 pub(super) fn describe(request: &environments::Request) -> String {
-    match *request {}
+    match request {
+        environments::Request::Configure { vm, .. } => format!("change {vm}"),
+        environments::Request::SetDefault { vm } => format!("make {vm} the default"),
+    }
 }
 
 fn listed_at(manager: &Manager, index: i32) -> Option<Environment> {
@@ -122,6 +227,7 @@ pub(super) fn show_vms(weak: &slint::Weak<Manager>, vms: Vec<VmStatus>) {
         let last = i32::try_from(environments.len()).unwrap_or(i32::MAX) - 1;
         navigation.set_environment(navigation.get_environment().min(last).max(0));
         data.set_environments(model(environments));
+        load_editor(&manager);
     });
     if let Err(error) = shown {
         warn!(%error, "failed to show the environments");
@@ -200,9 +306,11 @@ fn environment(vm: &VmStatus) -> Environment {
         stopped: details.stopped.map(utc_time).unwrap_or_default().into(),
         ran_for: ran_for(details).unwrap_or_default().into(),
         memory_mib: i32::try_from(details.memory).unwrap_or(i32::MAX),
-        machine_index: machine_index(details.machine),
-        display_index: display_index(details.display),
-        network_index: details.network.map_or(-1, nic_index),
+        machine_index: index_of(&MACHINES, &details.machine),
+        display_index: index_of(&DISPLAYS, &details.display),
+        network_index: details
+            .network
+            .map_or(-1, |model| index_of(&ADAPTERS, &model)),
         disks: model(disks.iter().map(|cells| row(cells)).collect()),
         kernel_image: kernel
             .map(|kernel| kernel.image.as_str())
@@ -220,29 +328,23 @@ fn environment(vm: &VmStatus) -> Environment {
     }
 }
 
-/// The indices of the Hardware tab's options.
-fn machine_index(machine: Machine) -> i32 {
-    match machine {
-        Machine::Pc => 0,
-        Machine::Q35 => 1,
-    }
-}
+/// The Hardware tab's options, in the order it lists them.
+const MACHINES: [Machine; 2] = [Machine::Pc, Machine::Q35];
+const DISPLAYS: [Display; 4] = [
+    Display::Std,
+    Display::Cirrus,
+    Display::Bochs,
+    Display::VirtioGpu,
+];
+const ADAPTERS: [NicModel; 3] = [NicModel::Rtl8139, NicModel::Ne2kIsa, NicModel::E1000];
 
-fn display_index(display: Display) -> i32 {
-    match display {
-        Display::Std => 0,
-        Display::Cirrus => 1,
-        Display::Bochs => 2,
-        Display::VirtioGpu => 3,
-    }
-}
-
-fn nic_index(model: NicModel) -> i32 {
-    match model {
-        NicModel::Rtl8139 => 0,
-        NicModel::Ne2kIsa => 1,
-        NicModel::E1000 => 2,
-    }
+/// Where `value` is among `options`, or -1.
+fn index_of<T: PartialEq>(options: &[T], value: &T) -> i32 {
+    options
+        .iter()
+        .position(|option| option == value)
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
 }
 
 fn machine(machine: Machine) -> &'static str {
@@ -445,8 +547,8 @@ mod tests {
     };
 
     use super::{
-        choices, disk_rows, disk_summary, duration, environments, integration, ran_for, size,
-        utc_time,
+        Choices, choices, configuration, disk_rows, disk_summary, duration, environments,
+        integration, ran_for, size, utc_time,
     };
 
     fn vm(id: &str, class: Class, running: bool, default: bool) -> VmStatus {
@@ -458,6 +560,68 @@ mod tests {
             default,
             details: Details::default(),
             guest: None,
+        }
+    }
+
+    #[test]
+    fn configurations_match_what_was_shown() {
+        for machine in super::MACHINES {
+            for display in super::DISPLAYS {
+                for network in super::ADAPTERS.map(Some).into_iter().chain([None]) {
+                    let status = VmStatus {
+                        details: Details {
+                            memory: 512,
+                            machine,
+                            display,
+                            network,
+                            autostart: true,
+                            ..Details::default()
+                        },
+                        ..vm("xp", Class::Portable, false, false)
+                    };
+                    let shown = super::environment(&status);
+                    let choices = Choices {
+                        memory: shown.memory_mib.to_string(),
+                        machine: shown.machine_index,
+                        display: shown.display_index,
+                        network: if shown.network_index < 0 {
+                            3
+                        } else {
+                            shown.network_index
+                        },
+                        autostart: shown.autostart,
+                    };
+                    let read = configuration(&choices).expect("a configuration");
+                    assert_eq!(
+                        (read.memory, read.machine, read.display, read.network),
+                        (512, machine, display, network)
+                    );
+                    assert!(read.autostart);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn typed_memory() {
+        let cases = [
+            ("512", Some(512)),
+            (" 1024 ", Some(1024)),
+            ("", None),
+            ("512 MiB", None),
+            ("-1", None),
+            ("1.5", None),
+        ];
+        for (memory, expected) in cases {
+            let choices = Choices {
+                memory: memory.to_owned(),
+                machine: 0,
+                display: 0,
+                network: 3,
+                autostart: false,
+            };
+            let read = configuration(&choices).map(|read| read.memory);
+            assert_eq!(read, expected, "{memory:?}");
         }
     }
 

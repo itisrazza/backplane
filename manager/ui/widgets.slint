@@ -213,6 +213,8 @@ export component Toolbar inherits HorizontalLayout {
 /// Defaults, Revert and Apply along the bottom of a settings page.
 export component SettingsFooter inherits Rectangle {
     in property <bool> defaults;
+    /// Whether there is anything to apply or revert.
+    in property <bool> changed: true;
     callback restore-defaults();
     callback revert();
     callback apply();
@@ -241,6 +243,7 @@ export component SettingsFooter inherits Rectangle {
         BevelButton {
             width: 96px;
             label: "Revert";
+            enabled: root.changed;
             clicked => {
                 root.revert();
             }
@@ -248,6 +251,7 @@ export component SettingsFooter inherits Rectangle {
         BevelButton {
             width: 96px;
             label: "Apply";
+            enabled: root.changed;
             clicked => {
                 root.apply();
             }

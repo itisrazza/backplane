@@ -226,6 +226,8 @@ export component Slider inherits VerticalLayout {
     in-out property <float> value;
     in property <[string]> marks;
     callback moved(float);
+    /// Let go of, at this value.
+    callback released(float);
 
     spacing: 12px;
 
@@ -258,12 +260,18 @@ export component Slider inherits VerticalLayout {
             }
         }
 
+        // As tall as the thumb, which is taller than the track.
         TouchArea {
+            y: -7px;
+            height: 20px;
             mouse-cursor: Cursors.default;
             pointer-event(event) => {
                 if self.pressed {
                     root.value = max(0, min(1, (self.mouse-x - 5px) / (root.width - 10px)));
                     root.moved(root.value);
+                }
+                if event.kind == PointerEventKind.up {
+                    root.released(root.value);
                 }
             }
         }
@@ -284,6 +292,7 @@ export component IconSlider inherits HorizontalLayout {
     in property <image> low;
     in property <image> high;
     in-out property <float> value;
+    callback released(float);
 
     spacing: 8px;
     height: 20px;
@@ -298,6 +307,9 @@ export component IconSlider inherits HorizontalLayout {
 
         Slider {
             value <=> root.value;
+            released(value) => {
+                root.released(value);
+            }
         }
     }
     if root.high.width > 0: Icon {

@@ -5,6 +5,8 @@ import { Bevel, BevelButton } from "widgets.slint";
 import { IconSlider, FormRow } from "forms.slint";
 import { Menu, MenuEntry, MenuEntryKind } from "menu.slint";
 import { Data, WifiNetwork } from "data.slint";
+import { HostCommands } from "host-commands.slint";
+import { Navigation } from "state.slint";
 
 /// A blue underlined link, such as the one at the foot of a flyout.
 export component Link inherits Rectangle {
@@ -121,6 +123,7 @@ component Flyout inherits Rectangle {
 component WifiRow inherits Rectangle {
     in property <WifiNetwork> network;
     in property <bool> selected;
+    callback clicked;
 
     property <color> ink: root.selected ? Theme.on-selection : Theme.ink;
 
@@ -155,6 +158,13 @@ component WifiRow inherits Rectangle {
             vertical-alignment: center;
         }
     }
+
+    TouchArea {
+        mouse-cursor: Cursors.default;
+        clicked => {
+            root.clicked();
+        }
+    }
 }
 
 export component WifiFlyout inherits Flyout {
@@ -164,6 +174,10 @@ export component WifiFlyout inherits Flyout {
     title: "Wi-Fi";
     button-label: Data.wifi-on ? "On" : "Off";
     button-width: 56px;
+    button-clicked => {
+        Data.wifi-on = !Data.wifi-on;
+        HostCommands.set-wifi(Data.wifi-on);
+    }
     link: "Network settings…";
     link-clicked => {
         root.settings();
@@ -176,6 +190,19 @@ export component WifiFlyout inherits Flyout {
         for network[index] in Data.nearby-networks: WifiRow {
             network: network;
             selected: network.status == "Connected";
+            clicked => {
+                if network.status == "Saved" {
+                    HostCommands.join-wifi(network.name);
+                }
+            }
+        }
+        if Data.nearby-networks.length == 0: HorizontalLayout {
+            padding: 10px;
+
+            Text {
+                text: Data.wifi-on ? "No saved networks in range" : "Wi-Fi is off";
+                color: Theme.muted;
+            }
         }
     }
 }
@@ -185,9 +212,13 @@ export component VolumeFlyout inherits Flyout {
 
     width: 280px;
     title: "Sound";
-    button-label: "Mute";
-    button-icon: Icons.volume-mute;
-    button-width: 80px;
+    button-label: !Data.has-sound ? "" : Data.muted ? "Unmute" : "Mute";
+    button-icon: Data.muted ? Icons.volume-up : Icons.volume-mute;
+    button-width: 88px;
+    button-clicked => {
+        Data.muted = !Data.muted;
+        HostCommands.set-muted(Data.muted);
+    }
     link: "Sound settings…";
     link-clicked => {
         root.settings();
@@ -199,13 +230,20 @@ export component VolumeFlyout inherits Flyout {
         padding-right: 10px;
         spacing: 10px;
 
-        IconSlider {
+        if Data.has-sound: IconSlider {
             low: Icons.volume-down;
             high: Icons.volume-up-fill;
-            value: Data.volume;
+            value <=> Data.volume;
+            released(value) => {
+                HostCommands.set-volume(value);
+            }
         }
 
-        HorizontalLayout {
+        if !Data.previews: Text {
+            text: Data.sound-output;
+        }
+
+        if Data.previews: HorizontalLayout {
             spacing: 8px;
 
             Text {
@@ -388,5 +426,14 @@ export component PowerFlyout inherits Menu {
         { kind: MenuEntryKind.command, icon: Icons.arrow-clockwise, label: "Restart" },
         { kind: MenuEntryKind.command, icon: Icons.power, label: "Shut down" },
     ];
-    highlighted: 0;
+    activated(index) => {
+        Navigation.close-overlay();
+        if index == 0 {
+            HostCommands.return-to-primary();
+        } else if index == 4 {
+            HostCommands.restart();
+        } else if index == 5 {
+            HostCommands.shut-down();
+        }
+    }
 }

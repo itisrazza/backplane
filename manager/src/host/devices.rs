@@ -43,6 +43,12 @@ pub(super) fn connect(manager: &Manager, link: &Link) {
     });
 
     let sender = link.clone();
+    commands.on_set_kept(move |id, kept| match id.parse() {
+        Ok(id) => sender.send(Request::Devices(devices::Request::SetKept { id, kept })),
+        Err(error) => warn!(%error, "not changing whether the host keeps a device"),
+    });
+
+    let sender = link.clone();
     commands.on_return_device(move |port| {
         sender.send(Request::Return {
             device: port.to_string(),
@@ -138,7 +144,12 @@ pub(super) fn replied(
 
 /// What `request` asked for, after "Could not".
 pub(super) fn describe(request: &devices::Request) -> String {
-    match *request {}
+    let devices::Request::SetKept { id, kept } = request;
+    if *kept {
+        format!("keep {id} on the host")
+    } else {
+        format!("stop keeping {id} on the host")
+    }
 }
 
 /// A USB device as the page shows it, given the name of the VM it is meant
@@ -175,6 +186,9 @@ fn usb_device(entry: &UsbEntry, owner: Option<String>, icon: Image) -> Device {
         ]),
         port: entry.device.as_str().into(),
         can_redirect: entry.kind != UsbKind::RootHub,
+        id: entry.id.to_string().into(),
+        kept: entry.rule == Assignment::Kept,
+        can_keep: entry.kind == UsbKind::Other,
         redirected: entry.assignment == Assignment::Redirected && entry.through_hub.is_none(),
         through_hub: entry.through_hub.clone().unwrap_or_default().into(),
         home: home(entry.rule).into(),
