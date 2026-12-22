@@ -76,7 +76,6 @@ pub struct State {
     usb: Vec<Tracked>,
     power_off_when_idle: bool,
     /// What each page of the control API keeps.
-    #[allow(dead_code, reason = "filled in as each page goes live")]
     environments: Environments,
     devices: Devices,
     #[allow(dead_code, reason = "filled in as each page goes live")]

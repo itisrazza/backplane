@@ -297,6 +297,11 @@ component OverviewTab inherits VerticalLayout {
                 value: root.environment.cdrom;
             }
             ConfigRow {
+                icon: Icons.display;
+                label: "Display";
+                value: root.environment.display;
+            }
+            ConfigRow {
                 icon: Icons.ethernet;
                 label: "Network";
                 value: root.environment.network;
@@ -317,7 +322,7 @@ component OverviewTab inherits VerticalLayout {
         }
     }
 
-    if !root.environment.portable && !root.environment.running: GroupBox {
+    if !root.environment.portable && !root.environment.running && root.environment.stopped != "": GroupBox {
         title: "Last run";
 
         ValueRow {
@@ -342,7 +347,7 @@ component OverviewTab inherits VerticalLayout {
 }
 
 component MemoryPane inherits VerticalLayout {
-    in property <string> environment-name;
+    in property <Environment> environment;
 
     spacing: 12px;
     alignment: start;
@@ -357,7 +362,7 @@ component MemoryPane inherits VerticalLayout {
         }
         Field {
             width: 80px;
-            text: "512";
+            text: root.environment.memory-mib;
         }
         Text {
             text: "MiB";
@@ -366,27 +371,29 @@ component MemoryPane inherits VerticalLayout {
     }
 
     Slider {
-        value: 0.5;
+        value: Math.clamp(Math.log(root.environment.memory-mib / 128, 2) / 4, 0, 1);
         marks: ["128", "256", "512", "1024", "2048"];
     }
 
     InfoStrip {
-        text: "Takes effect the next time \{root.environment-name} starts.";
+        text: "Takes effect the next time \{root.environment.name} starts.";
     }
 }
 
 component DisksPane inherits VerticalLayout {
+    in property <Environment> environment;
+
     spacing: 12px;
     alignment: start;
 
-    ListView {
+    disks := ListView {
         height: 88px;
         columns: [
             { title: "Disk", width: 0 },
             { title: "Bus", width: 72px },
             { title: "Size", width: 64px, numeric: true },
         ];
-        rows: Data.disks;
+        rows: root.environment.disks;
         selected: 0;
     }
 
@@ -420,7 +427,7 @@ component DisksPane inherits VerticalLayout {
 
     ValueRow {
         label: "Location";
-        value: "~/vm/windows-xp/disk.qcow2";
+        value: root.environment.disks[disks.selected].cells[3];
     }
 
     InfoStrip {
@@ -442,19 +449,21 @@ component RadioGroup inherits GroupBox {
 }
 
 component DisplayPane inherits VerticalLayout {
+    in property <Environment> environment;
+
     spacing: 12px;
     alignment: start;
 
     RadioGroup {
         title: "Adapter";
         options: ["Standard VGA (std)", "Cirrus Logic GD5446 (cirrus)", "Bochs display (bochs)", "virtio-gpu (virtio_gpu)"];
-        current: 1;
+        current: root.environment.display-index;
     }
 
     RadioGroup {
         title: "Machine";
         options: ["PC, i440FX (pc)", "Q35 (q35)"];
-        current: 0;
+        current: root.environment.machine-index;
     }
 
     InfoStrip {
@@ -463,13 +472,15 @@ component DisplayPane inherits VerticalLayout {
 }
 
 component NetworkPane inherits VerticalLayout {
+    in property <Environment> environment;
+
     spacing: 12px;
     alignment: start;
 
     RadioGroup {
         title: "Adapter";
         options: ["Realtek RTL8139 (rtl8139)", "NE2000, ISA (ne2k_isa)", "Intel PRO/1000 (e1000)"];
-        current: 0;
+        current: root.environment.network-index;
     }
 
     FormRow {
@@ -478,7 +489,7 @@ component NetworkPane inherits VerticalLayout {
         Dropdown {
             horizontal-stretch: 1;
             options: ["BPnet0 (NAT)", "BPnet1 (private)", "BPnet2 (host-only)", "Not connected"];
-            current: 0;
+            current: root.environment.network-index >= 0 ? 0 : 3;
         }
     }
 
@@ -487,13 +498,28 @@ component NetworkPane inherits VerticalLayout {
 
         Field {
             horizontal-stretch: 1;
-            text: "52:54:00:12:34:56";
+            // QEMU's default for the first adapter.
+            text: root.environment.network-index >= 0 ? "52:54:00:12:34:56" : "";
         }
     }
 
     CheckBox {
         label: "Cable connected";
-        checked: true;
+        checked: root.environment.network-index >= 0;
+    }
+}
+
+/// A Hardware category with nothing to choose yet: what it is, read-only.
+component ValuePane inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+
+    spacing: 12px;
+    alignment: start;
+
+    ValueRow {
+        label: root.label;
+        value: root.value;
     }
 }
 
@@ -543,11 +569,29 @@ component HardwareTab inherits VerticalLayout {
             }
 
             if Navigation.hardware-category == 1: MemoryPane {
-                environment-name: root.environment.name;
+                environment: root.environment;
             }
-            if Navigation.hardware-category == 2: DisplayPane { }
-            if Navigation.hardware-category == 3: DisksPane { }
-            if Navigation.hardware-category == 5: NetworkPane { }
+            if Navigation.hardware-category == 2: DisplayPane {
+                environment: root.environment;
+            }
+            if Navigation.hardware-category == 3: DisksPane {
+                environment: root.environment;
+            }
+            if Navigation.hardware-category == 4: ValuePane {
+                label: "Disc image";
+                value: root.environment.cdrom;
+            }
+            if Navigation.hardware-category == 5: NetworkPane {
+                environment: root.environment;
+            }
+            if Navigation.hardware-category == 6: ValuePane {
+                label: "Sound card";
+                value: root.environment.audio;
+            }
+            if Navigation.hardware-category == 7: ValuePane {
+                label: "Guest clock";
+                value: root.environment.clock;
+            }
 
             Rectangle {
                 vertical-stretch: 1;
@@ -559,6 +603,8 @@ component HardwareTab inherits VerticalLayout {
 }
 
 component BootTab inherits VerticalLayout {
+    in property <Environment> environment;
+
     padding-top: 12px;
     padding-bottom: 12px;
     padding-left: 16px;
@@ -571,10 +617,11 @@ component BootTab inherits VerticalLayout {
 
         CheckBox {
             label: "Default primary environment";
-            checked: true;
+            checked: root.environment.default;
         }
         CheckBox {
             label: "Autostart (portable environments only)";
+            checked: root.environment.autostart;
         }
     }
 
@@ -583,12 +630,14 @@ component BootTab inherits VerticalLayout {
 
         CheckBox {
             label: "Boot a Linux kernel directly, without firmware";
+            checked: root.environment.kernel-image != "";
         }
         FormRow {
             label: "Kernel image";
 
             Field {
                 horizontal-stretch: 1;
+                text: root.environment.kernel-image;
                 placeholder: "[path in the environment's folder]";
             }
         }
@@ -597,6 +646,7 @@ component BootTab inherits VerticalLayout {
 
             Field {
                 horizontal-stretch: 1;
+                text: root.environment.initrd;
                 placeholder: "[optional]";
             }
         }
@@ -605,6 +655,7 @@ component BootTab inherits VerticalLayout {
 
             Field {
                 horizontal-stretch: 1;
+                text: root.environment.command-line;
                 placeholder: "[optional]";
             }
         }
@@ -618,13 +669,14 @@ component BootTab inherits VerticalLayout {
 
             Field {
                 horizontal-stretch: 1;
+                text: root.environment.extra-args;
                 placeholder: "[passed as they are, after Backplane's own]";
             }
         }
     }
 }
 
-component SnapshotsTab inherits HorizontalLayout {
+component SnapshotList inherits HorizontalLayout {
     padding-top: 12px;
     padding-bottom: 12px;
     padding-left: 16px;
@@ -688,6 +740,19 @@ component SnapshotsTab inherits HorizontalLayout {
     }
 }
 
+component SnapshotsTab inherits VerticalLayout {
+    if Data.snapshots.length > 0: SnapshotList {
+        vertical-stretch: 1;
+    }
+
+    if Data.snapshots.length == 0: Text {
+        vertical-stretch: 1;
+        text: "No snapshots. Backplane cannot take them yet.";
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 component Details inherits VerticalLayout {
     in property <Environment> environment;
     callback switch-to();
@@ -714,6 +779,7 @@ component Details inherits VerticalLayout {
     }
     if Navigation.environment-tab == 2: BootTab {
         vertical-stretch: 1;
+        environment: root.environment;
     }
     if Navigation.environment-tab == 3: SnapshotsTab {
         vertical-stretch: 1;
