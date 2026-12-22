@@ -37,7 +37,16 @@ There is no generic command execution and no file access. Anything the UI needs 
 
 `vm` gives the management VM vsock address (CID) 3, and `backplaned` listens on port 7300, refusing connections from any other address. The messages are defined in `host/protocol/src/control.rs`. Each request gets one reply, in order. A client that subscribes also gets updates between replies, each carrying the whole new state of what changed, so the UI never polls.
 
-So far the API lists VMs and USB devices, starts, shows and powers VMs, and redirects USB devices. The Environments page is live; the other pages still show sample data.
+The protocol has a module for each page of the UI, with that page's requests, replies and updates, and `backplaned` and the manager each have a matching module. A request `backplaned` refuses is shown in the UI's error dialogue.
+
+What is live so far, all read-only apart from starting, showing and powering VMs and redirecting USB devices:
+
+- **Environments:** each VM's state and definition: machine, memory, display, disks and their sizes, CD-ROM, network, audio, boot settings, and when it last ran.
+- **Devices:** USB devices and where each is, with redirect and return; the host's built-in disk, keyboard, touchpad, graphics and sound; and the USB assignment rules.
+- **Network:** the host's interfaces, addresses and default routes, each environment's NAT network, and the topology.
+- **System:** the host's information, activity per environment and for Backplane from systemd's cgroups, with history, and storage. The top bar's clock follows the host's time zone, and its battery the host's batteries.
+
+Still samples, for want of something on the host behind them: Media; Bluetooth; Wi-Fi networks; the firewall, services and diagnostics; events; volume and sound; snapshots; and creating or editing environments.
 
 ## Outside access for portable VMs
 
