@@ -13,12 +13,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use backplane_config::Vm;
-use backplane_protocol::{Connection, vm::Request};
+use backplane_config::{GuestServices, Vm};
+use backplane_protocol::{Connection, vm::Request, vsock::guest_cid};
 use backplane_qmp::Qmp;
 use backplane_service::display_chain;
 use clap::Parser;
 use control::Control;
+use qemu::GuestLink;
 use rustix::{
     event::{PollFd, PollFlags, poll},
     io::Errno,
@@ -100,13 +101,16 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
         .clone()
         .unwrap_or_else(|| backplane_protocol::vm_socket(&runtime, &vm.id));
     let qmp_path = control_path.with_extension("qmp");
+    let guest_path = control_path.with_extension("guest");
     let listener = backplane_service::listen(&control_path)?;
     info!(socket = %control_path.display(), "listening");
     backplane_service::remove_stale(&qmp_path)?;
+    backplane_service::remove_stale(&guest_path)?;
+    let guest = guest_link(&vm, &guest_path);
 
     let program = qemu::program(vm.definition.machine);
     let mut child = Command::new(program)
-        .args(qemu::args(&vm.definition, &qmp_path))
+        .args(qemu::args(&vm.definition, &qmp_path, guest))
         .stdin(Stdio::null())
         .spawn()
         .map_err(|source| Error::Spawn { program, source })?;
@@ -114,6 +118,7 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
         id = vm.id,
         name = vm.definition.name,
         pid = child.id(),
+        ?guest,
         "QEMU started"
     );
 
@@ -123,7 +128,18 @@ fn run(args: &Args) -> Result<ExitStatus, Error> {
     }
     remove_quietly(&control_path);
     remove_quietly(&qmp_path);
+    remove_quietly(&guest_path);
     result
+}
+
+fn guest_link<'a>(vm: &Vm, socket: &'a Path) -> GuestLink<'a> {
+    match vm.definition.guest_link() {
+        GuestServices::None => GuestLink::None,
+        GuestServices::Vsock => GuestLink::Vsock {
+            cid: guest_cid(&vm.id),
+        },
+        GuestServices::Serial => GuestLink::Serial { socket },
+    }
 }
 
 fn supervise(

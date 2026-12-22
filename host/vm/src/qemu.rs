@@ -21,8 +21,22 @@ pub fn program(machine: Machine) -> &'static str {
     }
 }
 
+/// How the guest's agent reaches `backplaned`, resolved from the VM's
+/// definition and id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestLink<'a> {
+    None,
+    Vsock {
+        cid: u32,
+    },
+    /// A serial port whose other end is a socket QEMU serves at `socket`.
+    Serial {
+        socket: &'a Path,
+    },
+}
+
 /// QEMU's arguments for `definition`, with its QMP server at `qmp`.
-pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
+pub fn args(definition: &Definition, qmp: &Path, guest: GuestLink) -> Vec<OsString> {
     [
         vec![os("-name"), escape(OsStr::new(&definition.name))],
         strings(&["-enable-kvm", "-M", machine(definition.machine)]),
@@ -37,6 +51,7 @@ pub fn args(definition: &Definition, qmp: &Path) -> Vec<OsString> {
         network(definition.network.as_ref()),
         definition.audio.as_ref().map(audio).unwrap_or_default(),
         management(definition.class),
+        guest_services(guest),
         definition.extra_args.iter().map(OsString::from).collect(),
     ]
     .concat()
@@ -132,6 +147,28 @@ fn management(class: Class) -> Vec<OsString> {
     }
 }
 
+/// The serial port is COM2, leaving COM1 for whatever else the guest uses it
+/// for.
+fn guest_services(guest: GuestLink) -> Vec<OsString> {
+    match guest {
+        GuestLink::None => Vec::new(),
+        GuestLink::Vsock { cid } => vec![
+            os("-device"),
+            OsString::from(format!("vhost-vsock-pci,guest-cid={cid}")),
+        ],
+        GuestLink::Serial { socket } => vec![
+            os("-chardev"),
+            joined(&[
+                OsStr::new("socket,id=guest,path="),
+                &escape(socket.as_os_str()),
+                OsStr::new(",server=on,wait=off"),
+            ]),
+            os("-device"),
+            os("isa-serial,chardev=guest,index=1"),
+        ],
+    }
+}
+
 fn rtc(rtc: Rtc) -> &'static str {
     match rtc {
         Rtc::Localtime => "base=localtime",
@@ -194,9 +231,36 @@ fn audio(audio: &Audio) -> Vec<OsString> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use backplane_config::Class;
 
-    use super::management;
+    use super::{GuestLink, guest_services, management};
+
+    #[test]
+    fn guest_services_devices() {
+        let cases = [
+            (GuestLink::None, vec![]),
+            (
+                GuestLink::Vsock { cid: 70000 },
+                vec!["-device", "vhost-vsock-pci,guest-cid=70000"],
+            ),
+            (
+                GuestLink::Serial {
+                    socket: Path::new("/run/user/1000/backplane/vm/a,b.guest"),
+                },
+                vec![
+                    "-chardev",
+                    "socket,id=guest,path=/run/user/1000/backplane/vm/a,,b.guest,server=on,wait=off",
+                    "-device",
+                    "isa-serial,chardev=guest,index=1",
+                ],
+            ),
+        ];
+        for (guest, expected) in cases {
+            assert_eq!(guest_services(guest), expected, "{guest:?}");
+        }
+    }
 
     #[test]
     fn only_the_management_vm_gets_vsock_and_virtio_input() {
