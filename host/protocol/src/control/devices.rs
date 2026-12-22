@@ -4,7 +4,11 @@ use backplane_config::UsbId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Request {}
+pub enum Request {
+    /// Keep every USB device with this id on the host, or stop keeping them,
+    /// by changing `[usb] keep` in the host settings.
+    SetKept { id: UsbId, kept: bool },
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Reply {}

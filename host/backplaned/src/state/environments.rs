@@ -10,13 +10,18 @@ use std::{
 };
 
 use backplane_config::{
-    AudioModel, Disk, DiskInterface, Display, GuestServices, Kernel, Machine, NicModel, Rtc, Vm,
+    AudioModel, Class, Definition, Disk, DiskInterface, Display, GuestServices, Kernel, Machine,
+    Network, NicModel, Rtc, Vm,
+    edit::{self, Changes},
 };
-use backplane_protocol::control::{Reply, Update, environments};
+use backplane_protocol::control::{
+    Update,
+    environments::{self, Configuration},
+};
 use backplane_service::display_chain;
-use tracing::warn;
+use tracing::{info, warn};
 
-use super::State;
+use super::{State, system};
 
 #[derive(Debug, thiserror::Error)]
 #[error("failed to read the size of disk {path}")]
@@ -24,6 +29,30 @@ struct DiskSizeError {
     path: PathBuf,
     #[source]
     source: io::Error,
+}
+
+/// The least memory a VM may be given, in MiB: enough for Windows 95.
+const LEAST_MEMORY: u32 = 4;
+
+/// Why a request was refused.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum RequestError {
+    #[error("there is no VM {vm}")]
+    NoVm { vm: String },
+    #[error("{vm} is the management VM, whose definition Backplane needs as it is")]
+    Management { vm: String },
+    #[error("{vm} is not a primary VM; only one of those can be the default")]
+    NotPrimary { vm: String },
+    #[error("only portable VMs start with Backplane beside the default one, and {vm} is not one")]
+    NotPortable { vm: String },
+    #[error("a VM needs at least {LEAST_MEMORY} MiB of memory, not {memory} MiB")]
+    TooLittleMemory { memory: u32 },
+    #[error("{memory} MiB is more memory than this computer's {total} MiB")]
+    TooMuchMemory { memory: u32, total: u64 },
+    #[error(transparent)]
+    Host(#[from] system::Error),
+    #[error(transparent)]
+    Edit(#[from] edit::Error),
 }
 
 /// What the Environments page's requests keep between them.
@@ -67,16 +96,54 @@ impl Run {
     }
 }
 
-#[allow(
-    clippy::unused_self,
-    reason = "the page has no requests or updates of its own yet"
-)]
 impl State {
-    pub(super) fn environments_request(&mut self, request: &environments::Request) -> Reply {
-        match *request {}
+    pub(super) fn environments_request(
+        &mut self,
+        request: &environments::Request,
+    ) -> Result<(), RequestError> {
+        match request {
+            environments::Request::Configure { vm, configuration } => {
+                self.configure(vm, configuration)
+            }
+            environments::Request::SetDefault { vm } => self.set_default(vm),
+        }
+    }
+
+    /// Changes the definition of the VM `id`, for the next time it starts.
+    fn configure(&mut self, id: &str, wanted: &Configuration) -> Result<(), RequestError> {
+        let vm = self
+            .vms
+            .iter_mut()
+            .find(|vm| vm.id == id)
+            .ok_or_else(|| RequestError::NoVm { vm: id.to_owned() })?;
+        let changes = changes(&vm.definition, wanted);
+        if changes == Changes::default() {
+            return Ok(());
+        }
+        check(vm, &changes, system::host_memory()?)?;
+        edit::change_definition(&vm.dir, &changes)?;
+        info!(id, ?changes, "changed the VM's definition");
+        apply(&mut vm.definition, &changes);
+        self.vms_changed();
+        Ok(())
+    }
+
+    fn set_default(&mut self, id: &str) -> Result<(), RequestError> {
+        let vm = self
+            .find(id)
+            .ok_or_else(|| RequestError::NoVm { vm: id.to_owned() })?;
+        if vm.definition.class != Class::Primary {
+            return Err(RequestError::NotPrimary { vm: id.to_owned() });
+        }
+        edit::set_default_vm(&self.home, id)?;
+        info!(id, "changed the default VM");
+        id.clone_into(&mut self.default_vm);
+        self.vms_changed();
+        Ok(())
     }
 
     /// The updates a client gets when it subscribes, beyond the VM list.
+    #[allow(clippy::unused_self, reason = "the page has no updates of its own yet")]
     pub(super) fn environments_updates(&self) -> Vec<Update> {
         Vec::new()
     }
@@ -118,6 +185,80 @@ impl State {
         );
         runs.insert(id.to_owned(), run);
         run
+    }
+}
+
+/// What `wanted` changes in `definition`.
+fn changes(definition: &Definition, wanted: &Configuration) -> Changes {
+    fn changed<T: PartialEq>(current: &T, wanted: T) -> Option<T> {
+        (*current != wanted).then_some(wanted)
+    }
+    let network = definition.network.as_ref().map(|network| network.model);
+    Changes {
+        memory: changed(&definition.memory, wanted.memory),
+        machine: changed(
+            &definition.machine,
+            match wanted.machine {
+                environments::Machine::Pc => Machine::Pc,
+                environments::Machine::Q35 => Machine::Q35,
+            },
+        ),
+        display: changed(
+            &definition.display,
+            match wanted.display {
+                environments::Display::Std => Display::Std,
+                environments::Display::Cirrus => Display::Cirrus,
+                environments::Display::Bochs => Display::Bochs,
+                environments::Display::VirtioGpu => Display::VirtioGpu,
+            },
+        ),
+        network: changed(
+            &network,
+            wanted.network.map(|model| match model {
+                environments::NicModel::Rtl8139 => NicModel::Rtl8139,
+                environments::NicModel::Ne2kIsa => NicModel::Ne2kIsa,
+                environments::NicModel::E1000 => NicModel::E1000,
+            }),
+        ),
+        autostart: changed(&definition.autostart, wanted.autostart),
+    }
+}
+
+/// Refuses changes that `vm` cannot run with on a host with `host_memory`
+/// bytes of memory.
+fn check(vm: &Vm, changes: &Changes, host_memory: u64) -> Result<(), RequestError> {
+    let class = vm.definition.class;
+    if class == Class::Management {
+        return Err(RequestError::Management { vm: vm.id.clone() });
+    }
+    if changes.autostart == Some(true) && class != Class::Portable {
+        return Err(RequestError::NotPortable { vm: vm.id.clone() });
+    }
+    let total = host_memory >> 20;
+    match changes.memory {
+        Some(memory) if memory < LEAST_MEMORY => Err(RequestError::TooLittleMemory { memory }),
+        Some(memory) if u64::from(memory) > total => {
+            Err(RequestError::TooMuchMemory { memory, total })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Makes `changes` to a definition already loaded, as they were to its file.
+fn apply(definition: &mut Definition, changes: &Changes) {
+    let Changes {
+        memory,
+        machine,
+        display,
+        network,
+        autostart,
+    } = *changes;
+    definition.memory = memory.unwrap_or(definition.memory);
+    definition.machine = machine.unwrap_or(definition.machine);
+    definition.display = display.unwrap_or(definition.display);
+    definition.autostart = autostart.unwrap_or(definition.autostart);
+    if let Some(model) = network {
+        definition.network = model.map(|model| Network { model });
     }
 }
 
@@ -237,7 +378,119 @@ fn cdrom(args: &[String]) -> Option<String> {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{Run, cdrom, qcow2_virtual_size};
+    use backplane_config::{
+        Class, Definition, Display, GuestServices, Machine, Network, NicModel, Rtc, Vm,
+        edit::Changes,
+    };
+    use backplane_protocol::control::environments::{self, Configuration};
+
+    use super::{RequestError, Run, apply, cdrom, changes, check, qcow2_virtual_size};
+
+    fn vm(class: Class) -> Vm {
+        Vm {
+            id: "vm".to_owned(),
+            dir: "/vm".into(),
+            definition: Definition {
+                name: "VM".to_owned(),
+                class,
+                autostart: false,
+                memory: 512,
+                machine: Machine::default(),
+                display: Display::default(),
+                rtc: Rtc::default(),
+                disks: Vec::new(),
+                kernel: None,
+                network: Some(Network {
+                    model: NicModel::Rtl8139,
+                }),
+                audio: None,
+                guest_services: GuestServices::default(),
+                extra_args: Vec::new(),
+            },
+        }
+    }
+
+    fn unchanged() -> Configuration {
+        Configuration {
+            memory: 512,
+            machine: environments::Machine::Pc,
+            display: environments::Display::Std,
+            network: Some(environments::NicModel::Rtl8139),
+            autostart: false,
+        }
+    }
+
+    #[test]
+    fn configuring() {
+        let cases = [
+            (unchanged(), true),
+            (
+                Configuration {
+                    memory: 1024,
+                    machine: environments::Machine::Q35,
+                    display: environments::Display::VirtioGpu,
+                    network: None,
+                    autostart: true,
+                },
+                false,
+            ),
+            (
+                Configuration {
+                    network: Some(environments::NicModel::E1000),
+                    ..unchanged()
+                },
+                false,
+            ),
+        ];
+        for (wanted, same) in cases {
+            let mut definition = vm(Class::Portable).definition;
+            let wanted_changes = changes(&definition, &wanted);
+            assert_eq!(wanted_changes == Changes::default(), same, "{wanted:?}");
+            apply(&mut definition, &wanted_changes);
+            assert_eq!(
+                changes(&definition, &wanted),
+                Changes::default(),
+                "{wanted:?}"
+            );
+        }
+    }
+
+    type Expected = fn(&Result<(), RequestError>) -> bool;
+
+    #[test]
+    fn refusals() {
+        let memory = |memory| Configuration {
+            memory,
+            ..unchanged()
+        };
+        let autostart = Configuration {
+            autostart: true,
+            ..unchanged()
+        };
+        let cases: [(Class, Configuration, Expected); 8] = [
+            (Class::Primary, memory(1024), |result| result.is_ok()),
+            (Class::Primary, memory(2048), |result| result.is_ok()),
+            (Class::Primary, memory(2049), |result| {
+                matches!(result, Err(RequestError::TooMuchMemory { .. }))
+            }),
+            (Class::Primary, memory(0), |result| {
+                matches!(result, Err(RequestError::TooLittleMemory { .. }))
+            }),
+            (Class::Primary, memory(4), |result| result.is_ok()),
+            (Class::Portable, autostart.clone(), |result| result.is_ok()),
+            (Class::Primary, autostart, |result| {
+                matches!(result, Err(RequestError::NotPortable { .. }))
+            }),
+            (Class::Management, memory(1024), |result| {
+                matches!(result, Err(RequestError::Management { .. }))
+            }),
+        ];
+        for (class, wanted, is_expected) in cases {
+            let vm = vm(class);
+            let result = check(&vm, &changes(&vm.definition, &wanted), 2 << 30);
+            assert!(is_expected(&result), "{class:?} {wanted:?}: {result:?}");
+        }
+    }
 
     #[test]
     fn qcow2_virtual_sizes() {

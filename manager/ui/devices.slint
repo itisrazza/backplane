@@ -19,6 +19,8 @@ export global DeviceCommands {
     callback redirect(int);
     /// Return the USB device at this port path to the primary environment.
     callback return-device(string);
+    /// Keep every USB device with this id on the host, or stop keeping them.
+    callback set-kept(string, bool);
 
     /// Opens the environment picker to redirect `device`.
     public function choose-target(device: Device) {
@@ -194,6 +196,17 @@ component AssignmentTab inherits VerticalLayout {
     InfoStrip {
         text: !root.device.can-redirect ? "Part of the host's USB controller: it stays on the host. Redirect the devices plugged into it one by one." : root.device.through-hub != "" ? "It goes with the hub at port \{root.device.through-hub}. Return the hub to bring it back." : root.device.warning;
     }
+    if root.device.can-keep: HorizontalLayout {
+        alignment: start;
+
+        BevelButton {
+            icon: root.device.kept ? Icons.x-circle : Icons.lock;
+            label: root.device.kept ? "Stop keeping \{root.device.id} on the host" : "Always keep \{root.device.id} on the host";
+            clicked => {
+                DeviceCommands.set-kept(root.device.id, !root.device.kept);
+            }
+        }
+    }
 }
 
 component BluetoothTab inherits VerticalLayout {
@@ -360,8 +373,21 @@ component AssignmentRules inherits VerticalLayout {
             rows: Data.device-rules;
             selected <=> root.selected;
         }
+        HorizontalLayout {
+            alignment: start;
+
+            BevelButton {
+                icon: Icons.trash;
+                label: "Remove";
+                // The rules for any device are fixed.
+                enabled: root.selected >= 0 && root.selected < Data.device-rules.length && Data.device-rules[root.selected].cells[0] != "Any";
+                clicked => {
+                    DeviceCommands.set-kept(Data.device-rules[root.selected].cells[0], false);
+                }
+            }
+        }
         InfoStrip {
-            text: "To keep a device on the host, list its ID under [usb] keep in the host settings. Any device but a root hub can also be redirected by hand.";
+            text: "To keep a device on the host, select it under USB, and choose Always keep on its Assignment tab. Any device but a root hub can also be redirected by hand.";
         }
     }
 }

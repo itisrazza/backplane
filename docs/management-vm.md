@@ -39,14 +39,16 @@ There is no generic command execution and no file access. Anything the UI needs 
 
 The protocol has a module for each page of the UI, with that page's requests, replies and updates, and `backplaned` and the manager each have a matching module. A request `backplaned` refuses is shown in the UI's error dialogue.
 
-What is live so far, all read-only apart from starting, showing and powering VMs and redirecting USB devices:
+What is live so far:
 
-- **Environments:** each VM's state and definition: machine, memory, display, disks and their sizes, CD-ROM, network, audio, boot settings, and when it last ran.
-- **Devices:** USB devices and where each is, with redirect and return; the host's built-in disk, keyboard, touchpad, graphics and sound; and the USB assignment rules.
-- **Network:** the host's interfaces, addresses and default routes, each environment's NAT network, and the topology.
-- **System:** the host's information, activity per environment and for Backplane from systemd's cgroups, with history, and storage. The top bar's clock follows the host's time zone, and its battery the host's batteries. The Display page lists the host's screens ([display](display.md#native-resolution)).
+- **Environments:** each VM's state and definition: machine, memory, display, disks and their sizes, CD-ROM, network, audio, boot settings, and when it last ran. VMs can be started, shown and powered. Memory, machine, display, network adapter, autostart and the default VM can be changed, from the next time the VM starts.
+- **Devices:** USB devices and where each is, with redirect and return; the host's built-in disk, keyboard, touchpad, graphics and sound; and the USB assignment rules, with the ids under `[usb] keep` added and removed.
+- **Network:** the host's interfaces, addresses and default routes, each environment's NAT network, and the topology. Wi-Fi can be turned on and off, and saved networks in range joined.
+- **System:** the host's information, activity per environment and for Backplane from systemd's cgroups, with history, and storage. The top bar's clock follows the host's time zone, and its battery the host's batteries. The Display page lists the host's screens ([display](display.md#native-resolution)). The volume can be changed and muted, and the power flyout shows the running primary VM, or restarts or shuts down the host.
 
-Still samples, for want of something on the host behind them: Media; Bluetooth; Wi-Fi networks; the firewall, services and diagnostics; events; volume and sound; snapshots; and creating or editing environments.
+Changes are written to `vm.toml` and `backplane.toml` by `backplane-config`, which keeps the files' comments, refuses a result that would not load, and replaces each file in one step. The kernel and extra QEMU arguments cannot be changed over the API: they name files and options on the host, so they would amount to the file access and command execution ruled out above.
+
+Still samples, for want of something on the host behind them: Media; Bluetooth; joining a new Wi-Fi network; the firewall, services and diagnostics; events; choosing the sound output; snapshots; creating and deleting environments; and changing their disks, disc images, sound card and clock.
 
 ## Outside access for portable VMs
 

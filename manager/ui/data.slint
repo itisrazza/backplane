@@ -93,6 +93,11 @@ export struct Device {
     /// it may be redirected, and whether it is by itself.
     port: string,
     can-redirect: bool,
+    /// Its vendor and product id, whether the settings keep every device
+    /// with that id on the host, and whether they can.
+    id: string,
+    kept: bool,
+    can-keep: bool,
     redirected: bool,
     /// The redirected hub it goes with, by port path, if any.
     through-hub: string,
@@ -181,10 +186,17 @@ export global Data {
     in-out property <bool> has-portable;
     in-out property <string> clock;
 
+    /// Whether to show controls with nothing on the host behind them yet. Off
+    /// once the UI talks to a host, so they do not pass for its state.
+    in-out property <bool> previews: true;
+
+    in-out property <bool> has-wifi: true;
     in-out property <bool> wifi-on: true;
     in-out property <[WifiNetwork]> nearby-networks;
     /// From 0 to 1, as are the battery's charge and the screen's brightness.
     in-out property <float> volume;
+    in-out property <bool> muted;
+    in-out property <bool> has-sound: true;
     in-out property <string> sound-output;
     /// Where the sound goes instead, when an environment has the headset.
     in-out property <string> sound-note;

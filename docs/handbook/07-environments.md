@@ -55,7 +55,15 @@ The other choices in that menu are [previews](06-manager.md#what-works-today).
 
 ## Changing the hardware
 
-An environment's memory, disks and cards are set in the `vm.toml` file in its folder. Changes take effect the next time it starts. See [Settings reference](a-settings.md).
+In the manager, on the **Environments** page:
+
+1. Select the environment, and choose the **Hardware** tab.
+2. Choose **Memory**, **Display** or **Network**, and make your changes. The machine type is under **Display**.
+3. Choose **Apply**, or **Revert** to go back to how it was.
+
+The **Boot** tab works the same way. There you can make a primary environment the default, or have a portable one start with the computer.
+
+Changes take effect the next time the environment starts. Everything else, disks included, is set in the `vm.toml` file in its folder. See [Settings reference](a-settings.md).
 
 > **Caution:** Windows XP notices when its hardware changes. A large change, such as a different machine type, can stop it from starting or make it ask to be activated again. Back up first, and change one thing at a time.
 

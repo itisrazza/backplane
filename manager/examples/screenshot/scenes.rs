@@ -207,6 +207,7 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
             navigation.set_first_run_step(step);
         }
     }
+    backplane_manager::load_editor(manager);
     navigation.set_overlay(scene.overlay);
     navigation.set_flyout(scene.flyout);
     navigation.set_wizard_step(scene.wizard_step);

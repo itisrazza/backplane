@@ -3,6 +3,7 @@ import { Icons } from "icons.slint";
 import { BevelButton, PageHeader, PropertyTabs, SettingsFooter, Sunken } from "widgets.slint";
 import { CheckBox, RadioButton, Dropdown, Field, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
 import { ListView, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
+import { HostCommands } from "host-commands.slint";
 import { Data, NetworkAdapter, VirtualNetwork, TopologyKind } from "data.slint";
 import { Navigation, Overlay } from "state.slint";
 import { Topology } from "topology.slint";
@@ -240,12 +241,18 @@ component WifiPage inherits VerticalLayout {
         subtitle: Data.wifi-interface;
 
         BevelButton {
-            icon: Icons.wifi-off;
-            label: "Turn off";
+            icon: Data.wifi-on ? Icons.wifi-off : Icons.wifi;
+            label: Data.wifi-on ? "Turn off" : "Turn on";
+            enabled: Data.has-wifi;
+            clicked => {
+                Data.wifi-on = !Data.wifi-on;
+                HostCommands.set-wifi(Data.wifi-on);
+            }
         }
         BevelButton {
             icon: Icons.plus-lg;
             label: "Hidden network…";
+            enabled: Data.previews;
         }
     }
 
@@ -266,19 +273,33 @@ component WifiPage inherits VerticalLayout {
             alignment: start;
 
             BevelButton {
+                icon: Icons.wifi;
+                label: "Connect";
+                enabled: root.name != "" && Data.wifi-networks[root.selected].cells[2] == "Saved";
+                clicked => {
+                    HostCommands.join-wifi(root.name);
+                }
+            }
+            BevelButton {
                 icon: Icons.x-circle;
                 label: "Disconnect";
+                enabled: Data.previews;
             }
             BevelButton {
                 icon: Icons.trash;
                 label: "Forget";
+                enabled: Data.previews;
             }
             BevelButton {
                 icon: Icons.info-circle;
                 label: "Properties";
+                enabled: Data.previews;
             }
         }
-        if root.name != "": GroupBox {
+        if !Data.previews: InfoStrip {
+            text: "Only networks this computer has joined before are listed. Join a new one from the computer itself, with NetworkManager.";
+        }
+        if Data.previews && root.name != "": GroupBox {
             title: root.name;
 
             CheckBox {
@@ -299,7 +320,7 @@ component WifiPage inherits VerticalLayout {
                 label-width: 72px;
             }
         }
-        if root.name == "": VerticalLayout {
+        if !Data.previews || root.name == "": VerticalLayout {
             spacing: 12px;
 
             for adapter in Data.wifi-adapters: AdapterBox {

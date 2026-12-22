@@ -15,6 +15,8 @@ Wireless networks do not appear inside the environment. Use the interrupt menu:
 3. If Wi-Fi is off, choose **Turn on Wi-Fi**.
 4. Choose a network.
 
+You can also choose the network icon at the top right of the [manager](06-manager.md).
+
 The list has only networks that are in range and that the computer already knows. To join one for the first time, add it on the computer itself with NetworkManager, for example:
 
 ```bash

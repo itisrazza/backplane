@@ -1,0 +1,15 @@
+/// Commands to the host that more than one page or flyout gives. The program
+/// sends them.
+export global HostCommands {
+    /// From 0 to 1.
+    callback set-volume(float);
+    callback set-muted(bool);
+    /// Join the saved Wi-Fi network with this name.
+    callback join-wifi(string);
+    callback set-wifi(bool);
+    /// Show the primary environment that is running.
+    callback return-to-primary();
+    /// Shut every environment down, then restart or turn off the computer.
+    callback restart();
+    callback shut-down();
+}

@@ -4,6 +4,7 @@ import { BevelButton, PageHeader, PropertyTabs, SettingsFooter, Sunken } from "w
 import { CheckBox, RadioButton, Dropdown, Field, FormRow, ValueRow, GroupBox, InfoStrip, Slider, IconSlider } from "forms.slint";
 import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
 import { UsageMeter, StackedBar, Legend } from "meters.slint";
+import { HostCommands } from "host-commands.slint";
 import { Data } from "data.slint";
 import { Navigation } from "state.slint";
 import { ActivityPage } from "activity.slint";
@@ -383,6 +384,7 @@ component SoundPage inherits VerticalLayout {
         BevelButton {
             icon: Icons.play-fill;
             label: "Test sound";
+            enabled: Data.previews;
         }
     }
 
@@ -390,7 +392,11 @@ component SoundPage inherits VerticalLayout {
         GroupBox {
             title: "Output";
 
-            FormRow {
+            if !Data.has-sound: Text {
+                text: "This computer has no sound output that Backplane can use.";
+                wrap: word-wrap;
+            }
+            if Data.previews: FormRow {
                 label: "Device";
 
                 Dropdown {
@@ -398,22 +404,29 @@ component SoundPage inherits VerticalLayout {
                     options: [Data.sound-output, "Headphones"];
                 }
             }
-            FormRow {
+            if Data.has-sound: FormRow {
                 label: "Volume";
 
                 IconSlider {
                     horizontal-stretch: 1;
                     low: Icons.volume-down;
                     high: Icons.volume-up-fill;
-                    value: Data.volume;
+                    value <=> Data.volume;
+                    released(value) => {
+                        HostCommands.set-volume(value);
+                    }
                 }
             }
-            CheckBox {
+            if Data.has-sound: CheckBox {
                 label: "Mute";
+                checked <=> Data.muted;
+                toggled(muted) => {
+                    HostCommands.set-muted(muted);
+                }
             }
         }
 
-        GroupBox {
+        if Data.previews: GroupBox {
             title: "Environments";
 
             SliderRow {
@@ -431,7 +444,7 @@ component SoundPage inherits VerticalLayout {
         }
     }
 
-    SettingsFooter {
+    if Data.previews: SettingsFooter {
         defaults: true;
     }
 }

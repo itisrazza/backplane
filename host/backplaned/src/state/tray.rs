@@ -1,6 +1,7 @@
 //! The host's network, sound and battery, which displayd's interrupt menu
-//! offers like a tray, and the changes the menu makes to them. `NetworkManager`
-//! and `PipeWire` are reached through their command-line tools.
+//! offers like a tray and the management UI shows, and the changes made to
+//! them there. `NetworkManager` and `PipeWire` are reached through their
+//! command-line tools.
 
 use std::{
     io,
@@ -10,14 +11,18 @@ use std::{
 
 use backplane_protocol::{
     Connection as Link,
-    control::system::BatteryStatus,
+    control::{
+        self,
+        network::Update as NetworkUpdate,
+        system::{BatteryStatus, Update as SystemUpdate},
+    },
     display::{Action, Battery, Connection, Network, Tray as Status, Update, Volume, WifiNetwork},
 };
 use tracing::{info, warn};
 
 use super::{State, keep_display, system::power};
 
-/// How often the tray is read while displayd is connected.
+/// How often the tray is read while displayd or a control client follows it.
 const REFRESH: Duration = Duration::from_secs(5);
 /// How soon after a change it is read again, to show its effect.
 const AFTER_CHANGE: Duration = Duration::from_secs(1);
@@ -47,6 +52,10 @@ pub enum Error {
     },
     #[error(transparent)]
     Power(#[from] super::system::Error),
+    #[error("no saved Wi-Fi network is called {ssid}")]
+    UnknownNetwork { ssid: String },
+    #[error("{action:?} is not a change to the tray")]
+    NotTheTray { action: Action },
 }
 
 #[derive(Default)]
@@ -64,21 +73,43 @@ pub(super) struct Tray {
 impl State {
     pub(super) fn tray_next_tick(&self) -> Option<Instant> {
         let reap = (!self.tray.commands.is_empty()).then(|| Instant::now() + AFTER_CHANGE);
-        let refresh = self.tray.next_refresh.filter(|_| !self.displays.is_empty());
+        let refresh = self
+            .is_tray_followed()
+            .then(|| self.tray.next_refresh.unwrap_or_else(Instant::now));
         reap.into_iter().chain(refresh).min()
+    }
+
+    fn is_tray_followed(&self) -> bool {
+        !self.displays.is_empty() || self.has_subscribers()
     }
 
     pub(super) fn tray_tick(&mut self, now: Instant) {
         self.reap_tray_commands();
-        if self.displays.is_empty() || self.tray.next_refresh.is_some_and(|next| now < next) {
+        if !self.is_tray_followed() || self.tray.next_refresh.is_some_and(|next| now < next) {
             return;
         }
         self.tray.next_refresh = Some(now + REFRESH);
         let status = self.read_tray();
         if self.tray.sent.as_ref() != Some(&status) {
-            self.tray.sent = Some(status);
+            let previous = self.tray.sent.replace(status);
             self.broadcast(Self::send_tray);
+            let before = previous.as_ref().map(control_updates).unwrap_or_default();
+            for update in self.tray_updates() {
+                if !before.contains(&update) {
+                    self.publish(&update);
+                }
+            }
         }
+    }
+
+    /// The updates a control client gets when it subscribes. The first
+    /// client gets them from the first reading instead.
+    pub(super) fn tray_updates(&self) -> Vec<control::Update> {
+        self.tray
+            .sent
+            .as_ref()
+            .map(control_updates)
+            .unwrap_or_default()
     }
 
     /// Sends the tray to a displayd that has just connected, and reads it
@@ -92,20 +123,15 @@ impl State {
     }
 
     /// Starts the change `action` asks for, without waiting for it.
-    pub(super) fn change_tray(&mut self, action: Action) {
-        let Some((program, args)) = self.tray_command(&action) else {
-            warn!(?action, "no saved Wi-Fi network has that SSID");
-            return;
-        };
-        let started = spawn(program, &args);
-        match started {
-            Ok(child) => self.tray.commands.push((action, child)),
-            Err(error) => warn!(?action, %error, "failed to change the tray"),
-        }
+    pub(super) fn change_tray(&mut self, action: Action) -> Result<(), Error> {
+        let (program, args) = self.tray_command(&action)?;
+        let child = spawn(program, &args)?;
+        self.tray.commands.push((action, child));
         self.tray.next_refresh = Some(Instant::now() + AFTER_CHANGE);
+        Ok(())
     }
 
-    fn tray_command(&self, action: &Action) -> Option<(&'static str, Vec<String>)> {
+    fn tray_command(&self, action: &Action) -> Result<(&'static str, Vec<String>), Error> {
         let command = match action {
             Action::JoinWifi { ssid } => {
                 let name = self
@@ -113,7 +139,8 @@ impl State {
                     .saved
                     .iter()
                     .find(|(_, saved)| saved == ssid)
-                    .map(|(name, _)| name.clone())?;
+                    .map(|(name, _)| name.clone())
+                    .ok_or_else(|| Error::UnknownNetwork { ssid: ssid.clone() })?;
                 ("nmcli", strings(&["connection", "up", "id", &name]))
             }
             Action::SetWifi { enabled } => (
@@ -128,9 +155,18 @@ impl State {
                 "wpctl",
                 strings(&["set-mute", SINK, if *muted { "1" } else { "0" }]),
             ),
-            _ => return None,
+            Action::SwitchTo { .. }
+            | Action::ShutDownGuest { .. }
+            | Action::PowerOffGuest { .. }
+            | Action::ResetGuest { .. }
+            | Action::ShutDownHost
+            | Action::RestartHost => {
+                return Err(Error::NotTheTray {
+                    action: action.clone(),
+                });
+            }
         };
-        Some(command)
+        Ok(command)
     }
 
     fn reap_tray_commands(&mut self) {
@@ -144,6 +180,8 @@ impl State {
                 }
                 Ok(Some(status)) => {
                     warn!(?action, %status, "failed to change the tray");
+                    // Sends the tray again, to those who expected the change.
+                    self.tray.sent = None;
                     false
                 }
                 Err(error) => {
@@ -165,6 +203,15 @@ impl State {
             battery: reported("battery", read_battery(), battery_failure).flatten(),
         }
     }
+}
+
+/// What the control API sends of the tray. It has the battery already, with
+/// the rest of the host's power.
+fn control_updates(status: &Status) -> Vec<control::Update> {
+    vec![
+        control::Update::Network(NetworkUpdate::Wifi(status.network.clone())),
+        control::Update::System(SystemUpdate::Volume(status.volume)),
+    ]
 }
 
 /// The value, or `None` with the failure logged if it is new.
@@ -224,7 +271,7 @@ fn read_network() -> Result<(Network, Vec<(String, String)>), Error> {
         &[
             "-t",
             "-f",
-            "ACTIVE,SSID,SIGNAL",
+            "ACTIVE,SSID,SIGNAL,SECURITY",
             "device",
             "wifi",
             "list",
@@ -286,9 +333,11 @@ fn wired_connected(devices: &str) -> bool {
 fn wifi_networks(visible: &str, saved: &[(String, String)]) -> Vec<WifiNetwork> {
     let mut networks: Vec<WifiNetwork> = terse(visible)
         .filter_map(|fields| match fields.as_slice() {
-            [active, ssid, signal] => Some(WifiNetwork {
+            [active, ssid, signal, security] => Some(WifiNetwork {
                 ssid: ssid.clone(),
                 signal: signal.parse().unwrap_or(0),
+                // nmcli writes nothing, or two dashes, for an open network.
+                secured: !matches!(security.as_str(), "" | "--"),
                 connected: active == "yes",
             }),
             _ => None,
@@ -405,20 +454,25 @@ mod tests {
 
     #[test]
     fn saved_networks_in_range() {
-        let visible = "no:Home:75\nyes:Home:72\nno::59\nno:Cafe:40\nno:Neighbour:90\n";
+        let visible =
+            "no:Home:75:WPA2\nyes:Home:72:WPA2 WPA3\nno::59:\nno:Cafe:40:\nno:Neighbour:90:WPA2\n";
         let saved = [
             ("Home".to_owned(), "Home".to_owned()),
             ("Cafe wifi".to_owned(), "Cafe".to_owned()),
             ("Office".to_owned(), "Office".to_owned()),
         ];
-        let network = |ssid: &str, signal, connected| WifiNetwork {
+        let network = |ssid: &str, signal, secured, connected| WifiNetwork {
             ssid: ssid.to_owned(),
             signal,
+            secured,
             connected,
         };
         assert_eq!(
             wifi_networks(visible, &saved),
-            [network("Home", 72, true), network("Cafe", 40, false)]
+            [
+                network("Home", 72, true, true),
+                network("Cafe", 40, false, false)
+            ]
         );
     }
 

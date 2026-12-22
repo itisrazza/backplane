@@ -10,17 +10,20 @@ use std::{
 };
 
 use backplane_protocol::{
-    control::system::{
-        self, Activity, Battery, BatteryStatus, Firmware, Information, Power, Storage,
-        Virtualization,
+    control::{
+        Request,
+        system::{
+            self, Activity, Battery, BatteryStatus, Firmware, Information, Power, Storage,
+            Virtualization,
+        },
     },
-    display::Output,
+    display::{Output, Volume},
 };
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, VecModel};
 use tracing::warn;
 
 use super::Link;
-use crate::{ActivityColors, Data, ListRow, Manager, Series};
+use crate::{ActivityColors, Data, HostCommands, ListRow, Manager, Series};
 
 thread_local! {
     /// The host's UTC offset, once it has sent it. Only the UI thread
@@ -32,8 +35,35 @@ thread_local! {
 /// its cells.
 type Row = (i32, Vec<String>);
 
-/// The page sends nothing yet: its updates come unasked.
-pub(super) fn connect(_manager: &Manager, _link: &Link) {}
+pub(super) fn connect(manager: &Manager, link: &Link) {
+    let commands = manager.global::<HostCommands>();
+    let sender = |link: &Link| {
+        let link = link.clone();
+        move |request| link.send(Request::System(request))
+    };
+    let send = sender(link);
+    commands.on_set_volume(move |volume| {
+        send(system::Request::SetVolume {
+            level: volume_level(volume),
+        });
+    });
+    let send = sender(link);
+    commands.on_set_muted(move |muted| send(system::Request::SetMute { muted }));
+    let send = sender(link);
+    commands.on_restart(move || send(system::Request::RestartHost));
+    let send = sender(link);
+    commands.on_shut_down(move || send(system::Request::ShutDownHost));
+}
+
+/// A volume from 0 to 1 in percent.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped to 0..=100 first"
+)]
+fn volume_level(volume: f32) -> u8 {
+    (volume * 100.0).round().clamp(0.0, 100.0) as u8
+}
 
 /// Empties what the page shows live, until `backplaned` sends it.
 pub(super) fn clear(manager: &Manager) {
@@ -58,6 +88,7 @@ pub(super) fn clear(manager: &Manager) {
     // backplaned keeps no event log yet.
     data.set_events(model(Vec::new()));
     data.set_event_log("".into());
+    show_volume(manager, None);
     data.set_has_battery(false);
     data.set_battery(0.0);
     data.set_battery_status("".into());
@@ -79,6 +110,7 @@ pub(super) fn show(weak: &slint::Weak<Manager>, update: system::Update) {
         system::Update::Power(power) => show_power(&manager, &power),
         system::Update::Clock(clock) => show_clock(&manager, clock.utc_offset),
         system::Update::Displays(outputs) => show_displays(&manager, &outputs),
+        system::Update::Volume(volume) => show_volume(&manager, volume),
     });
     if let Err(error) = shown {
         warn!(%error, "failed to show the system's state");
@@ -87,7 +119,7 @@ pub(super) fn show(weak: &slint::Weak<Manager>, update: system::Update) {
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "the page has no requests yet"
+    reason = "a stub until a request has a reply of its own"
 )]
 pub(super) fn replied(
     _weak: &slint::Weak<Manager>,
@@ -99,7 +131,14 @@ pub(super) fn replied(
 
 /// What `request` asked for, after "Could not".
 pub(super) fn describe(request: &system::Request) -> String {
-    match *request {}
+    match request {
+        system::Request::SetVolume { .. } => "change the volume",
+        system::Request::SetMute { muted: true } => "mute the sound",
+        system::Request::SetMute { muted: false } => "unmute the sound",
+        system::Request::ShutDownHost => "shut down the computer",
+        system::Request::RestartHost => "restart the computer",
+    }
+    .to_owned()
 }
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
@@ -123,6 +162,25 @@ fn show_information(manager: &Manager, information: &Information) {
     data.set_machine_model(machine_model(information).into());
     data.set_machine_info(list_rows(machine_rows(information)));
     data.set_backplane_info(list_rows(backplane_rows(information)));
+}
+
+fn show_volume(manager: &Manager, volume: Option<Volume>) {
+    let data = manager.global::<Data>();
+    data.set_has_sound(volume.is_some());
+    data.set_sound_note("".into());
+    data.set_sound_output(sound_summary(volume).into());
+    // The slider stops at 100%, though the host may amplify beyond it.
+    let level = volume.map_or(0, |volume| volume.level.min(100));
+    data.set_volume(f32::from(level) / 100.0);
+    data.set_muted(volume.is_some_and(|volume| volume.muted));
+}
+
+fn sound_summary(volume: Option<Volume>) -> String {
+    match volume {
+        None => "No sound output".to_owned(),
+        Some(Volume { muted: true, .. }) => "Muted".to_owned(),
+        Some(Volume { level, .. }) => format!("Volume {level}%"),
+    }
 }
 
 fn show_displays(manager: &Manager, outputs: &[Output]) {

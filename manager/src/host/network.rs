@@ -2,26 +2,39 @@
 
 use std::net::IpAddr;
 
-use backplane_protocol::control::{
-    Class,
-    network::{self, Environment, Interface, InterfaceKind, State, UserNetwork},
+use backplane_protocol::{
+    control::{
+        Class, Request,
+        network::{self, Environment, Interface, InterfaceKind, State, UserNetwork},
+    },
+    display,
 };
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Image, ModelRc, SharedString};
 use tracing::warn;
 
 use super::Link;
 use crate::{
-    Data, ListRow, Manager, NetworkAdapter, TopologyKind, TopologyNode, VirtualNetwork,
-    sample::model,
+    Data, HostCommands, Icons, ListRow, Manager, NetworkAdapter, TopologyKind, TopologyNode,
+    VirtualNetwork, WifiNetwork, sample::model,
 };
 
-/// The page is read-only: it sends nothing.
-pub(super) fn connect(_manager: &Manager, _link: &Link) {}
+pub(super) fn connect(manager: &Manager, link: &Link) {
+    let commands = manager.global::<HostCommands>();
+    let sender = link.clone();
+    commands.on_join_wifi(move |ssid| {
+        sender.send(Request::Network(network::Request::JoinWifi {
+            ssid: ssid.to_string(),
+        }));
+    });
+    let sender = link.clone();
+    commands.on_set_wifi(move |enabled| {
+        sender.send(Request::Network(network::Request::SetWifi { enabled }));
+    });
+}
 
 /// Empties what the page shows live, until `backplaned` sends it. The
 /// firewall rules and diagnostics have nothing on the host behind them yet,
-/// and the Wi-Fi networks need the host's network manager, so they stay
-/// empty.
+/// so they stay empty.
 pub(super) fn clear(manager: &Manager) {
     let data = manager.global::<Data>();
     let empty = || model(Vec::new());
@@ -30,7 +43,8 @@ pub(super) fn clear(manager: &Manager) {
     data.set_interfaces(empty());
     data.set_environment_routes(empty());
     data.set_wifi_interface(SharedString::new());
-    data.set_wifi_networks(empty());
+    data.set_has_wifi(false);
+    show_wifi(manager, None);
     data.set_wifi_adapters(model(Vec::new()));
     data.set_ethernet_summary(SharedString::new());
     data.set_ethernet_adapters(model(Vec::new()));
@@ -44,8 +58,10 @@ pub(super) fn clear(manager: &Manager) {
 }
 
 pub(super) fn show(weak: &slint::Weak<Manager>, update: network::Update) {
-    let network::Update::State(state) = update;
-    let shown = weak.upgrade_in_event_loop(move |manager| show_state(&manager, &state));
+    let shown = weak.upgrade_in_event_loop(move |manager| match update {
+        network::Update::State(state) => show_state(&manager, &state),
+        network::Update::Wifi(wifi) => show_wifi(&manager, wifi.as_ref()),
+    });
     if let Err(error) = shown {
         warn!(%error, "failed to show the network");
     }
@@ -53,7 +69,7 @@ pub(super) fn show(weak: &slint::Weak<Manager>, update: network::Update) {
 
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "the page is read-only, with no requests to reply to"
+    reason = "a stub until a request has a reply of its own"
 )]
 pub(super) fn replied(
     _weak: &slint::Weak<Manager>,
@@ -65,11 +81,67 @@ pub(super) fn replied(
 
 /// What `request` asked for, after "Could not".
 pub(super) fn describe(request: &network::Request) -> String {
-    match *request {}
+    match request {
+        network::Request::JoinWifi { ssid } => format!("join {ssid}"),
+        network::Request::SetWifi { enabled: true } => "turn on Wi-Fi".to_owned(),
+        network::Request::SetWifi { enabled: false } => "turn off Wi-Fi".to_owned(),
+    }
+}
+
+/// Shows the saved Wi-Fi networks in range, on the page and in the top bar's
+/// flyout.
+fn show_wifi(manager: &Manager, wifi: Option<&display::Network>) {
+    let data = manager.global::<Data>();
+    let icons = manager.global::<Icons>();
+    let icon = |signal: u8| -> Image {
+        match signal {
+            60.. => icons.get_wifi(),
+            30..60 => icons.get_wifi_2(),
+            0..30 => icons.get_wifi_1(),
+        }
+    };
+    data.set_wifi_on(wifi.is_some_and(|wifi| wifi.wifi_enabled));
+    let networks = wifi.map(|wifi| wifi.wifi.as_slice()).unwrap_or_default();
+    data.set_wifi_networks(model(
+        networks
+            .iter()
+            .map(|network| ListRow {
+                icon: icon(network.signal),
+                cells: model(wifi_row(network).map(SharedString::from).to_vec()),
+                depth: 0,
+            })
+            .collect(),
+    ));
+    data.set_nearby_networks(model(
+        networks
+            .iter()
+            .map(|network| WifiNetwork {
+                icon: icon(network.signal),
+                name: network.ssid.as_str().into(),
+                secured: network.secured,
+                status: wifi_state(network).into(),
+            })
+            .collect(),
+    ));
+}
+
+/// Name, secured, state.
+fn wifi_row(network: &display::WifiNetwork) -> [&str; 3] {
+    let secured = if network.secured { "yes" } else { "" };
+    [&network.ssid, secured, wifi_state(network)]
+}
+
+fn wifi_state(network: &display::WifiNetwork) -> &'static str {
+    if network.connected {
+        "Connected"
+    } else {
+        "Saved"
+    }
 }
 
 fn show_state(manager: &Manager, state: &State) {
     let data = manager.global::<Data>();
+    data.set_has_wifi(of_kind(state, InterfaceKind::WiFi).next().is_some());
     data.set_connection_status(connection_status(state).into());
     data.set_internet_status(internet_status(state).into());
     data.set_interfaces(list(interface_rows(state)));

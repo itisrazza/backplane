@@ -14,6 +14,8 @@ import { PairDeviceDialog } from "device-dialogs.slint";
 import { AttachDialog, CreateDiskDialog, AddShareDialog, FileConflictDialog, IncomingFilesDialog } from "media-dialogs.slint";
 import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine } from "data.slint";
 import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
+import { HostCommands } from "host-commands.slint";
+import { EnvironmentEditor } from "environment-editor.slint";
 import { ListRow } from "lists.slint";
 import { Series } from "meters.slint";
 import { Scrim } from "dialog.slint";
@@ -22,7 +24,7 @@ import { PowerMenu, PowerCommand, TakeSnapshotDialog, DeleteEnvironmentDialog, N
 
 export { ActivityColors } from "activity.slint";
 export { PowerCommand, Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine, Series, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
-export { DeviceCommands }
+export { DeviceCommands, HostCommands, EnvironmentEditor }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -54,6 +56,7 @@ export component Manager inherits Window {
             ];
             current-page: Navigation.page == PageId.environments ? 0 : Navigation.page == PageId.media ? 1 : Navigation.page == PageId.devices ? 2 : Navigation.page == PageId.network ? 3 : 4;
             clock: Data.clock;
+            has-wifi: Data.has-wifi;
             open-item: Navigation.flyout;
             select-page(index) => {
                 Navigation.close-overlay();
