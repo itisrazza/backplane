@@ -81,6 +81,13 @@ export struct VirtualNetwork {
     connected: [ListRow],
 }
 
+/// A physical network interface, as the Ethernet and Wi-Fi pages show it:
+/// its name, then its properties, each a label and a value.
+export struct NetworkAdapter {
+    name: string,
+    details: [ListRow],
+}
+
 export enum TopologyKind {
     /// The host, which every environment's traffic passes through.
     host,
@@ -209,6 +216,9 @@ export global Data {
     /// The networks the Wi-Fi page lists: name, secured (any text for
     /// yes), state.
     in-out property <[ListRow]> wifi-networks;
+    in-out property <[NetworkAdapter]> wifi-adapters;
+    in-out property <string> ethernet-summary;
+    in-out property <[NetworkAdapter]> ethernet-adapters;
     in-out property <[VirtualNetwork]> virtual-networks;
     /// The chain from the internet down to the host, then the environments
     /// on the host's network, and the portable ones the last of them routes.

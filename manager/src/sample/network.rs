@@ -1,7 +1,7 @@
 //! The Network page's sample data.
 
 use super::{model, plain, rows};
-use crate::{Check, Data, Icons, TopologyKind, TopologyNode, VirtualNetwork};
+use crate::{Check, Data, Icons, NetworkAdapter, TopologyKind, TopologyNode, VirtualNetwork};
 
 pub fn show(data: &Data, icons: &Icons) {
     data.set_connection_status("[Connected to Wi-Fi network]".into());
@@ -23,6 +23,25 @@ pub fn show(data: &Data, icons: &Icons) {
         (icons.get_wifi_1(), 0, &["[Café free Wi-Fi]", "", ""]),
         (icons.get_wifi_1(), 0, &["[Printer setup]", "", ""]),
     ]));
+    data.set_wifi_adapters(model(vec![NetworkAdapter {
+        name: "[wlan0]".into(),
+        details: plain(&[
+            &["State", "Connected"],
+            &["Signal", "Strong (-49 dBm)"],
+            &["IPv4", "192.168.1.20/24"],
+            &["MAC", "[38:ba:f8:56:f6:8a]"],
+            &["Driver", "iwlwifi"],
+        ]),
+    }]));
+    data.set_ethernet_summary("[eth0] · No cable".into());
+    data.set_ethernet_adapters(model(vec![NetworkAdapter {
+        name: "[eth0]".into(),
+        details: plain(&[
+            &["State", "No cable"],
+            &["MAC", "[e8:6a:64:00:c5:f4]"],
+            &["Driver", "e1000e"],
+        ]),
+    }]));
     data.set_virtual_networks(model(vec![VirtualNetwork {
         name: "BPnet0".into(),
         kind: "NAT".into(),

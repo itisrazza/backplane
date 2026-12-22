@@ -370,6 +370,7 @@ dependencies = [
  "backplane-protocol",
  "backplane-service",
  "clap",
+ "nix",
  "rustix 1.1.6",
  "thiserror 2.0.21",
  "tracing",
@@ -2581,6 +2582,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
