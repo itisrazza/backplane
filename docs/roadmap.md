@@ -31,6 +31,26 @@
   - After `backplaned` restarts, it shows the primary VM rather than whichever VM was in front.
   - venus needs a udev rule giving QEMU the USB device nodes (see [development](development.md#usb-pass-through)).
 
+- Next: [shutdown follows the primary VM](#shutdown-follows-the-primary-vm).
+
+#### Shutdown follows the primary VM
+
+Today the host powers off only once every VM has shut down, so a portable VM running a service in the background, such as a proxy or VPN, keeps it on after the primary VM shuts down. Instead, the primary VM's shutdown should bring the rest down with it.
+
+- Each portable VM is marked blocking, the default, or non-blocking. When the primary VM has shut down, what happens depends on the blocking VMs still running:
+  - None: the non-blocking VMs and the management VM shut down, then the host powers off.
+  - One: switch to it.
+  - Several: switch to the management VM.
+- This is decided again each time a blocking VM stops. Replacing one primary VM with another does not count as a shutdown.
+- Each non-blocking VM has a setting for when it is asked to shut down: when the primary VM's shutdown is requested, or once the primary VM has exited.
+- A non-blocking VM that has not shut down two minutes after being asked is powered off. A blocking VM is never forced.
+- A host setting turns all of this off, for when the primary VM is causing trouble: the other VMs then keep running, and the management VM is shown.
+- Only an expected shutdown counts. If the primary VM crashes, fails to start, or is stopped with **Power off**, the management VM is shown instead.
+  - `vm` needs to report how its guest ended. QEMU's QMP `SHUTDOWN` event gives a reason, but `backplane-qmp` skips events for now.
+  - Later, [guest services](guest-platform.md#guest-services) tell the host in advance that a shutdown is expected. Until then, `backplaned` cannot see a shutdown requested inside the guest, such as from XP's Start menu, before the guest exits.
+- Bug to fix along the way: a VM that fails to start looks the same as one that shut down. If it was the only one, a host with `--power-off-when-idle` powers off, and does so again at every boot.
+- Update the [handbook](handbook/04-everyday-use.md#turning-the-computer-off) and its settings reference to match.
+
 ### 4. Management VM
 
 - Fast-booting VM with the configuration UI.
@@ -65,6 +85,7 @@
 
 - **Host updates:** hosting, signing, and how owners start them; see [host OS](host-os.md#still-to-settle).
 - **MVP scope:** which milestones it covers.
+- **Services a blocking VM still needs:** should a non-blocking VM, such as a proxy, be able to stay up until the last blocking VM stops, as a third choice of when to shut down?
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
 - **Outside access for portable VMs:** what it covers (network, files, devices) and how the management VM provides it.
