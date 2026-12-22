@@ -81,7 +81,6 @@ pub struct State {
     devices: Devices,
     #[allow(dead_code, reason = "filled in as each page goes live")]
     system: System,
-    #[allow(dead_code, reason = "filled in as each page goes live")]
     network: Network,
 }
 
