@@ -88,8 +88,9 @@ When the foreground VM shuts down, the primary VM is shown if it is running, oth
 | displayd ↔ QEMU | D-Bus display (peer-to-peer) | Scanouts, damage, keyboard and pointer input |
 | displayd ↔ backplaned | Local socket | VM list, foreground changes, menu actions |
 | Management VM ↔ backplaned | virtio-vsock | [Control API](management-vm.md#control-api) |
+| Guest agent ↔ backplaned | virtio-vsock, or an emulated serial port through QEMU | [Guest services](guest-platform.md#guest-services) |
 | backplanectl ↔ backplaned | Local socket | The same control API, for development and scripting |
 
-Every socket carries [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services and the management VM. On the local sockets, file descriptors, such as a guest's display connection, are passed alongside them.
+Every socket carries [postcard](https://docs.rs/postcard)-encoded messages, typed in a crate shared by the host services and the management VM. On the local sockets, file descriptors, such as a guest's display connection, are passed alongside them. Guest services links carry none.
 
 The management VM's API is the main security boundary: it is small and typed, with no generic command execution or file access.

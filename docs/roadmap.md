@@ -46,6 +46,8 @@
 
 - XP display driver offering the panel's native resolution.
 - [Guest services](guest-platform.md#guest-services) inside the VM, answering a heartbeat. A responsive guest gets the power button directly; see [interrupt menu](interrupt-menu.md#later-responsive-guests-get-the-power-button).
+  - Done: the protocol over vsock and serial, `backplaned`'s side with heartbeats, **Switch to…** and **Settings** from the guest, the guest's state on the Environments page, and a reference agent for Linux.
+  - Next: the XP agent, a Win32 service on COM2 with a tray icon and Control Panel entry; the display list; and sending the power button to a responsive guest.
 - Battery, lid, and suspend forwarding.
 
 ### 6. Beyond
