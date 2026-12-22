@@ -6,6 +6,12 @@ SPDX-FileCopyrightText = "2026 Rareș Nistor"
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
+path = ["host/protocol/**", "host/lib/backplane-config/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Rareș Nistor"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "host/displayd/src/qemu/keymap.rs"
 precedence = "override"
 SPDX-FileCopyrightText = "keycodemapdb contributors"

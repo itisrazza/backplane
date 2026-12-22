@@ -21,4 +21,6 @@ Backplane is licensed under the [GNU General Public License v2.0 or later](LICEN
 
 The management VM's UI program links [Slint](https://slint.dev), which is licensed under the GPL v3.0 only, so that program as built is covered by the GPL v3.0.
 
+The protocol crate, [`backplane-protocol`](host/protocol/), and [`backplane-config`](host/lib/backplane-config/), which it depends on, are under the [MIT licence](LICENSES/MIT.txt), so guest agents and other programs that talk to Backplane can use any licence.
+
 Some files come from other projects and keep their own licences. The repository follows the [REUSE](https://reuse.software/) specification: [REUSE.toml](REUSE.toml) records which licence covers which files, and the licence texts are in [LICENSES](LICENSES/).

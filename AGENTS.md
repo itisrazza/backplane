@@ -20,6 +20,7 @@ Backplane runs old operating systems in VMs on modern hardware, aiming to be ind
 
 - Backplane's own code is GPL-2.0-or-later. The repository follows [REUSE](https://reuse.software/).
 - The management VM's UI links Slint (GPL-3.0-only), so the built program is GPLv3; see the [README](README.md#licence). Its source files stay GPL-2.0-or-later.
+- `host/protocol` and `host/lib/backplane-config` are MIT, so anyone can write a guest agent under any licence. Don't make them depend on Backplane's GPL crates, or move GPL code from other projects into them.
 - Vendored or derived files keep their own licence: add the licence text to `LICENSES/` (download it from an authoritative source; never write licence text by hand) and an override in `REUSE.toml`.
 - `host/displayd/src/qemu/keymap.rs` is generated from keycodemapdb data (BSD-3-Clause) by `host/displayd/scripts/gen-keymap.py`. Regenerate it rather than editing it.
 - displayd's interrupt menu draws with generated assets: `host/displayd/fonts/*.psfu` from the PxPlus fonts (CC-BY-SA-4.0) by `scripts/gen-psf.py`, and `host/displayd/src/icons.rs` from Bootstrap Icons (MIT) by `scripts/gen-icons.py`. Regenerate them rather than editing them.
