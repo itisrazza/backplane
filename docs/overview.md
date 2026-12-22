@@ -2,7 +2,7 @@
 
 Backplane is a hardware compatibility platform. It runs old operating systems in virtual machines on hardware they were never written for, and hides the fact that they are virtualised.
 
-The intended hardware is a laptop that is too old to be pleasant with a current OS (around 2018), but which would have been an exceptional machine in the 2000s. The first guest is Windows XP; Windows 7 follows later.
+The intended hardware is a laptop that is too old to be pleasant with a current OS (around 2018), but which would have been an exceptional machine in the 2000s. The first guest is Windows XP; Windows 7 follows later. Neither is the limit: anything that works under QEMU should run here at some point, including legacy Linux, UNIX, and Mac OS, both classic and X. The handbook lists [where each one is up to](handbook/c-specifications.md#operating-systems).
 
 ## The goal
 

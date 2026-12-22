@@ -1,0 +1,85 @@
+<main id="main">
+<section class="hero band">
+<div>
+<h1>Old operating systems, at home on newer computers</h1>
+<p>Backplane runs them full screen, with your keyboard, your touchpad and your USB devices. The computer simply seems to be a machine from their day. A very quick one. Windows XP comes first.</p>
+<p class="actions"><a class="button" href="download.html">Get Backplane</a><a class="button quiet" href="handbook/index.html">Read the handbook</a></p>
+</div>
+<ol class="stack" aria-label="How Backplane fits together, from top to bottom">
+<li class="environment"><svg viewBox="0 0 400 190" aria-hidden="true"><use href="#slab"/></svg><p><strong>Your environment</strong>An older system, with the hardware it already knows</p></li>
+<li class="backplane"><svg viewBox="0 0 400 190" aria-hidden="true"><use href="#slab"/></svg><p><strong>Backplane</strong>Drives the real hardware, and stays out of sight</p></li>
+<li class="computer"><svg viewBox="0 0 400 190" aria-hidden="true"><use href="#slab"/><path class="contacts" d="M28 126l14 3.5v14l-14-3.5zm24 6 14 3.5v14l-14-3.5zm24 6 14 3.5v14l-14-3.5zm24 6 14 3.5v14l-14-3.5zm24 6 14 3.5v14l-14-3.5zm24 6 14 3.5v14l-14-3.5z"/></svg><p><strong>Your computer</strong>A PC made long after it</p></li>
+</ol>
+<svg width="0" height="0" aria-hidden="true">
+<defs>
+<linearGradient id="sheen" x1="0.2" x2="0.75" y1="0.9" y2="0.1"><stop offset="0.38" stop-color="#fff" stop-opacity="0"/><stop offset="0.52" stop-color="#fff" stop-opacity="0.75"/><stop offset="0.66" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<symbol id="slab" viewBox="0 0 400 190">
+<path class="front" d="M12 104 188 148v30L12 134z"/>
+<path class="side" d="M188 148 388 58v30L188 178z"/>
+<path class="top" d="M12 104 212 14 388 58 188 148z"/>
+<path fill="url(#sheen)" d="M12 104 212 14 388 58 188 148z"/>
+<path class="edge" d="M12 104 188 148 388 58"/>
+</symbol>
+</defs>
+</svg>
+</section>
+<p class="status band"><strong>Early development.</strong> It runs Windows XP on real hardware today, but there is no installer yet. <a href="download.html">What you can get now</a></p>
+<section class="band split">
+<h2>A computer within the computer</h2>
+<div>
+<p>An older operating system has no drivers for a newer computer’s graphics, disk or wireless card, and often will not start at all. Backplane sits between the two, and shows it a computer of its own era instead.</p>
+<dl>
+<dt>No desktop in between</dt><dd>Turn the computer on, and after a short splash screen your environment starts. Most days, that is all you will see of Backplane.</dd>
+<dt>USB devices turn up where you expect</dt><dd>Plug one in, and your environment finds new hardware just as it would on any computer.</dd>
+<dt>More than one system</dt><dd>Keep several environments on one computer, and switch between them without restarting.</dd>
+<dt>The power button is the way out</dt><dd>A short press opens <a href="handbook/interrupt-menu.html">the interrupt menu</a>, even when your environment has stopped responding.</dd>
+</dl>
+</div>
+</section>
+<section class="band split first">
+<h2>Windows XP is only the first</h2>
+<div>
+<p>Backplane is built on <a href="https://www.qemu.org/">QEMU</a>, and anything that works there should work here at some point: Windows, older Linux and UNIX systems, even classic Mac OS and Mac OS X.</p>
+<p>For now the work is on Windows XP, and then Windows 7. See <a href="handbook/specifications.html#operating-systems">where each system is up to</a>.</p>
+</div>
+</section>
+<section class="band manager">
+<div>
+<h2>A control panel you can visit without restarting</h2>
+<p>The manager is like a BIOS setup screen for the whole computer. See what is running, start and stop environments, and choose where each USB device goes. Your environment carries on while you are there.</p>
+<p><a href="handbook/manager.html">A tour of the manager</a></p>
+</div>
+<figure><img src="handbook/images/environments.png" width="800" height="600" alt="The manager’s Environments page, listing five environments with Windows XP selected"><figcaption>The Environments page, with sample data</figcaption></figure>
+</section>
+<section class="band progress">
+<h2>Where it is up to</h2>
+<div>
+<h3>Working now</h3>
+<ul>
+<li>Windows XP, full screen on real hardware</li>
+<li>Several environments at once, and switching between them</li>
+<li>Handing USB devices to an environment, and moving them to another</li>
+<li>The interrupt menu, with network, volume and battery</li>
+<li>Watching and controlling environments in the manager</li>
+</ul>
+</div>
+<div>
+<h3>Not yet</h3>
+<ul>
+<li>An installer</li>
+<li>Automatic updates</li>
+<li>3D acceleration, so many games will run poorly or not at all</li>
+<li>Making environments in the manager, rather than in a text file</li>
+<li>Windows 7, which comes next, and other systems after it</li>
+</ul>
+</div>
+<p>The <a href="https://github.com/itisrazza/backplane/blob/main/docs/roadmap.md">roadmap</a> has the rest, and the <a href="handbook/specifications.html">specifications</a> say what has been tested.</p>
+</section>
+<section class="band fun">
+<h2>Backplane is for fun</h2>
+<div>
+<p>Old games, old programs, and the pleasure of an old system running fast. It is not ready for production use, and has not been hardened against attack. Do your banking <a href="handbook/networking.html#staying-safe">somewhere else</a>.</p>
+<p>Need Backplane in a production environment? Are you sure? Have you had some water and a sit down? If the feeling persists, <a href="https://github.com/itisrazza">get in touch</a>. For a reasonable sum, advanced enterprise features can be arranged, such as security and updates.</p>
+</div>
+</section>
+</main>

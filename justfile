@@ -61,3 +61,7 @@ handbook-pdf:
         [0-9]*.md [a-z]-*.md
     TEXINPUTS=docs/handbook: latexmk -pdf -interaction=nonstopmode -halt-on-error -quiet \
         -outdir=target/handbook target/handbook/backplane-handbook.tex
+
+# Build the website into target/website; needs Python and Poppler as well as the PDF's tools
+website: handbook-pdf
+    website/build.py

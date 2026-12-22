@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="${root}images/logo.png">
+<link rel="preload" href="${root}fonts/NunitoSans-Title.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="${root}style.css">
+</head>
+<body class="${kind}">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+<a class="brand" href="${root}index.html"><img src="${root}images/logo.png" alt="" width="38" height="32">Backplane</a>
+<nav aria-label="Site">
+<a href="${root}download.html"${download_current}>Download</a>
+<a href="${root}handbook/index.html"${handbook_current}>Handbook</a>
+<a href="https://github.com/itisrazza/backplane">Source</a>
+</nav>
+</header>
+${body}
+<footer class="band">
+<p>© 2026 <a href="https://razza.io/">Rareș Nistor</a>. Backplane is free software under the GNU GPL, version 2 or later, and comes with no warranty. See the <a href="${root}handbook/notices.html">notices</a>.</p>
+<p>Backplane does not come with Windows, and has no connection with Microsoft.</p>
+</footer>
+</body>
+</html>

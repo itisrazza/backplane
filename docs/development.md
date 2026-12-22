@@ -21,6 +21,7 @@
 | `os/bp-host/` | Build definition for the host OS |
 | `os/bp-manager/` | Build definition for the management VM OS |
 | `os/nix-dev/` | Build definition for the NixOS development environment |
+| `website/` | The [website](../website/README.md), including the web edition of the handbook |
 
 See [architecture](architecture.md) for what each host service does.
 
@@ -36,11 +37,12 @@ Development happens on the target laptop, running NixOS. The published host imag
 
 ## CI
 
-GitHub Actions runs on pushes to main and on pull requests, inside the same Nix dev shell:
+GitHub Actions runs on pushes to main and on pull requests. All but the website build inside the same Nix dev shell:
 
 - `just check` and `cargo test --workspace`.
 - `reuse lint`.
 - `just manager-image`'s build, when the management VM's flake, `host/`, `manager/` or the Cargo files change. The run's summary gives the image's size.
+- `just website`, when the website, the handbook, or the fonts and images they use change. On main, it also publishes the site.
 
 The Nix store is kept in GitHub's Actions cache, so the management VM's kernel is only rebuilt when its configuration or nixpkgs changes. Nothing that needs KMS, input hardware or KVM runs in CI; try those on the test laptop.
 

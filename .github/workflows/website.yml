@@ -1,0 +1,68 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/website.yml
+      - docs/handbook/**
+      - website/**
+      - manager/fonts/**
+      - manager/images/**
+      - justfile
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PANDOC_VERSION: 3.1.11.1
+    steps:
+      # The handbook's date comes from the last commit that changed it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The PDF's filter relies on how this version names headings.
+      - name: Install Pandoc
+        run: |
+          gh release download "$PANDOC_VERSION" --repo jgm/pandoc --pattern '*-amd64.deb' --dir "$RUNNER_TEMP"
+          sudo apt-get install -y "$RUNNER_TEMP"/pandoc-*-amd64.deb
+
+      - name: Install just, Poppler and TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends just latexmk lmodern poppler-utils \
+            texlive-latex-extra texlive-fonts-recommended texlive-lang-english
+
+      - name: Build
+        run: just website
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/website
+
+  deploy:
+    name: Deploy
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
