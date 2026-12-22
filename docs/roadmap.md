@@ -41,13 +41,15 @@ Today the host powers off only once every VM has shut down, so a portable VM run
   - None: the non-blocking VMs and the management VM shut down, then the host powers off.
   - One: switch to it.
   - Several: switch to the management VM.
+- While a blocking VM runs, the non-blocking VMs stay up, as it may be using one of them, such as a proxy. They shut down once the last blocking VM has.
 - This is decided again each time a blocking VM stops. Replacing one primary VM with another does not count as a shutdown.
-- Each non-blocking VM has a setting for when it is asked to shut down: when the primary VM's shutdown is requested, or once the primary VM has exited.
+- With no blocking VM running, each non-blocking VM's own setting says when it is asked to shut down: when the primary VM's shutdown is requested, or once the primary VM has exited.
 - A non-blocking VM that has not shut down two minutes after being asked is powered off. A blocking VM is never forced.
 - A host setting turns all of this off, for when the primary VM is causing trouble: the other VMs then keep running, and the management VM is shown.
-- Only an expected shutdown counts. If the primary VM crashes, fails to start, or is stopped with **Power off**, the management VM is shown instead.
-  - `vm` needs to report how its guest ended. QEMU's QMP `SHUTDOWN` event gives a reason, but `backplane-qmp` skips events for now.
-  - Later, [guest services](guest-platform.md#guest-services) tell the host in advance that a shutdown is expected. Until then, `backplaned` cannot see a shutdown requested inside the guest, such as from XP's Start menu, before the guest exits.
+- Only an expected shutdown counts. If the primary VM crashes or is stopped with **Power off**, the management VM is shown instead.
+- If the default primary VM fails to start, the host boots into the management VM, with the error message showing.
+- `vm` needs to report how its guest ended, or why it did not start. QEMU's QMP `SHUTDOWN` event gives a reason, but `backplane-qmp` skips events for now.
+- Goal for [guest services](guest-platform.md#guest-services): tell the host in advance that a shutdown is expected. Until then, `backplaned` cannot see a shutdown requested inside the guest, such as from XP's Start menu, before the guest exits, so non-blocking VMs set to shut down on request are asked at exit instead.
 - Bug to fix along the way: a VM that fails to start looks the same as one that shut down. If it was the only one, a host with `--power-off-when-idle` powers off, and does so again at every boot.
 - Update the [handbook](handbook/04-everyday-use.md#turning-the-computer-off) and its settings reference to match.
 
@@ -67,7 +69,7 @@ Today the host powers off only once every VM has shut down, so a portable VM run
 - XP display driver offering the panel's native resolution.
 - [Guest services](guest-platform.md#guest-services) inside the VM, answering a heartbeat. A responsive guest gets the power button directly; see [interrupt menu](interrupt-menu.md#later-responsive-guests-get-the-power-button).
   - Done: the protocol over vsock and serial, `backplaned`'s side with heartbeats, **Switch to…** and **Settings** from the guest, the guest's state on the Environments page, and a reference agent for Linux.
-  - Next: the XP agent, a Win32 service on COM2 with a tray icon and Control Panel entry; the display list; and sending the power button to a responsive guest.
+  - Next: the XP agent, a Win32 service on COM2 with a tray icon and Control Panel entry; the display list; sending the power button to a responsive guest; and telling the host when the guest begins to [shut down](#shutdown-follows-the-primary-vm).
 - Battery, lid, and suspend forwarding.
 
 ### 6. Beyond
@@ -85,7 +87,6 @@ Today the host powers off only once every VM has shut down, so a portable VM run
 
 - **Host updates:** hosting, signing, and how owners start them; see [host OS](host-os.md#still-to-settle).
 - **MVP scope:** which milestones it covers.
-- **Services a blocking VM still needs:** should a non-blocking VM, such as a proxy, be able to stay up until the last blocking VM stops, as a third choice of when to shut down?
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?
 - **Outside access for portable VMs:** what it covers (network, files, devices) and how the management VM provides it.
