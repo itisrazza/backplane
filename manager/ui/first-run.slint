@@ -1,0 +1,360 @@
+import { Theme, Heading } from "theme.slint";
+import { Icons } from "icons.slint";
+import { BevelButton } from "widgets.slint";
+import { Field, Dropdown, CheckBox, RadioButton, FormRow, ValueRow, InfoStrip } from "forms.slint";
+import { ListView } from "lists.slint";
+import { WizardArt } from "dialog.slint";
+import { Data } from "data.slint";
+import { Navigation } from "state.slint";
+import { Sunken } from "widgets.slint";
+
+component StepTitle inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 12px;
+
+    Text {
+        text: "Step \{Navigation.first-run-step + 1} of 8";
+        color: Theme.muted;
+    }
+    Text {
+        text: root.title;
+        font-family: Theme.title-font;
+        font-size: 28px;
+    }
+}
+
+component Prose inherits Text {
+    wrap: word-wrap;
+}
+
+component LanguageStep inherits VerticalLayout {
+    in-out property <int> language: 0;
+
+    spacing: 12px;
+
+    StepTitle {
+        title: "Language and region";
+    }
+    Heading {
+        text: "Welcome to Backplane";
+    }
+    Prose {
+        text: "A few questions, then your first environment. You can change all of this later in System.";
+    }
+    ListView {
+        height: 148px;
+        columns: [{ title: "Language" }];
+        rows: Data.languages;
+        selected <=> root.language;
+    }
+    FormRow {
+        label: "Region";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["New Zealand", "Australia", "Romania", "United Kingdom", "United States"];
+        }
+    }
+}
+
+component KeyboardStep inherits VerticalLayout {
+    spacing: 12px;
+
+    StepTitle {
+        title: "Keyboard";
+    }
+    Prose {
+        text: "Backplane passes this layout on to every environment.";
+    }
+    FormRow {
+        label: "Layout";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["English (New Zealand)", "English (US)", "Romanian (standard)"];
+        }
+    }
+    FormRow {
+        label: "Try it";
+
+        Field {
+            horizontal-stretch: 1;
+            placeholder: "Type here";
+        }
+    }
+}
+
+component NetworkStep inherits VerticalLayout {
+    in-out property <int> selected: 0;
+
+    spacing: 12px;
+
+    StepTitle {
+        title: "Network";
+    }
+    Prose {
+        text: "Backplane uses the network for updates and for environments. You can skip this.";
+    }
+    ListView {
+        height: 148px;
+        columns: [{ title: "Network" }, { title: "Secured", width: 72px, marker: Icons.lock }, { title: "", width: 96px }];
+        rows: Data.wifi-networks;
+        selected <=> root.selected;
+    }
+    FormRow {
+        label: "Password";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "password";
+            password: true;
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Hidden network…";
+        }
+        BevelButton {
+            width: 96px;
+            label: "Skip";
+            clicked => {
+                Navigation.first-run-step += 1;
+            }
+        }
+    }
+}
+
+component TimeZoneStep inherits VerticalLayout {
+    spacing: 12px;
+
+    StepTitle {
+        title: "Time zone";
+    }
+    Prose {
+        text: "Environments keep their clocks to this, as local time or UTC.";
+    }
+    FormRow {
+        label: "Zone";
+
+        Dropdown {
+            horizontal-stretch: 1;
+            options: ["Pacific/Auckland (NZDT, +13:00)", "Pacific/Chatham (CHADT, +13:45)", "UTC"];
+        }
+    }
+    CheckBox {
+        label: "Set the time automatically from the internet";
+        checked: true;
+    }
+}
+
+component NameStep inherits VerticalLayout {
+    spacing: 12px;
+
+    StepTitle {
+        title: "Name";
+    }
+    Prose {
+        text: "Other machines on the network see Backplane by this name, for LocalSend and file sharing.";
+    }
+    FormRow {
+        label: "Name";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "strategic-lemon";
+        }
+    }
+}
+
+component PasswordStep inherits VerticalLayout {
+    spacing: 12px;
+
+    StepTitle {
+        title: "Supervisor password";
+    }
+    Prose {
+        text: "Optional. If set, Backplane asks for it before changes you choose in System › Security.";
+    }
+    for field[index] in ["Password", "Again", "Hint"]: FormRow {
+        label: field;
+
+        Field {
+            width: 222px;
+            password: index < 2;
+            text: index == 2 ? "[optional]" : "";
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+    CheckBox {
+        label: "Do not set one now";
+        checked: true;
+    }
+}
+
+component EnvironmentStep inherits VerticalLayout {
+    in-out property <int> choice: 0;
+
+    spacing: 12px;
+
+    StepTitle {
+        title: "First environment";
+    }
+    VerticalLayout {
+        spacing: 8px;
+
+        RadioButton {
+            label: "Make a new one";
+            detail: ", from an installation disc image";
+            strong: true;
+            checked: root.choice == 0;
+            clicked => {
+                root.choice = 0;
+            }
+        }
+        HorizontalLayout {
+            padding-left: 21px;
+            spacing: 4px;
+            alignment: start;
+
+            Dropdown {
+                width: 264px;
+                options: ["Windows XP SP3.iso", "Windows 7.iso", "Ubuntu 10.04.iso"];
+            }
+            BevelButton {
+                width: 96px;
+                label: "Browse…";
+            }
+        }
+    }
+    RadioButton {
+        label: "Import one";
+        detail: " exported from Backplane, libvirt or a qcow2 disk";
+        strong: true;
+        checked: root.choice == 1;
+        clicked => {
+            root.choice = 1;
+        }
+    }
+    RadioButton {
+        label: "Skip";
+        detail: ": start in the manager";
+        strong: true;
+        checked: root.choice == 2;
+        clicked => {
+            root.choice = 2;
+        }
+    }
+    InfoStrip {
+        text: "The new environment becomes the default: it starts when the machine does.";
+    }
+}
+
+component FinishStep inherits VerticalLayout {
+    spacing: 12px;
+
+    StepTitle {
+        title: "Finish";
+    }
+    Prose {
+        text: "Backplane is ready. From now on the machine starts straight into Windows XP, with only the splash first.";
+    }
+    Sunken {
+        VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+
+            for row in Data.first-run-summary: ValueRow {
+                label: row.cells[0];
+                value: row.cells[1];
+                label-width: 92px;
+            }
+        }
+    }
+    Prose {
+        text: "To come back here, press the power button and choose Settings.";
+    }
+}
+
+/// The questions Backplane asks the first time it starts, in place of the
+/// pages.
+export component FirstRun inherits HorizontalLayout {
+    property <int> step: Navigation.first-run-step;
+
+    VerticalLayout {
+        width: 200px;
+
+        WizardArt {
+            height: 504px;
+        }
+        Rectangle { }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: 24px;
+            padding-bottom: 12px;
+            alignment: start;
+
+            if root.step == 0: LanguageStep { }
+            if root.step == 1: KeyboardStep { }
+            if root.step == 2: NetworkStep { }
+            if root.step == 3: TimeZoneStep { }
+            if root.step == 4: NameStep { }
+            if root.step == 5: PasswordStep { }
+            if root.step == 6: EnvironmentStep { }
+            if root.step == 7: FinishStep { }
+        }
+
+        Rectangle {
+            height: Theme.dialog-footer-height;
+            background: Theme.inactive-tab;
+
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.divider;
+            }
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+
+                if root.step > 0: BevelButton {
+                    width: 88px;
+                    y: (parent.height - self.height) / 2;
+                    label: "Back";
+                    clicked => {
+                        Navigation.first-run-step -= 1;
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                BevelButton {
+                    width: root.step == 7 ? 180px : 88px;
+                    y: (parent.height - self.height) / 2;
+                    label: root.step == 7 ? "Start using Backplane" : "Next";
+                    default: true;
+                    clicked => {
+                        if root.step == 7 {
+                            Navigation.first-run = false;
+                        } else {
+                            Navigation.first-run-step += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

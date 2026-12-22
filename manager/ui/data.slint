@@ -238,6 +238,12 @@ export global Data {
     /// Time, source, message.
     in-out property <[ListRow]> events;
     in-out property <string> event-log;
-    in-out property <[ListRow]> updates;
+    /// The file dialogue's folder: name, size, when it changed.
     in-out property <[ListRow]> files;
+    /// Environments to choose from: name, class and state.
+    in-out property <[ListRow]> environment-choices;
+    in-out property <string> error-details;
+    in-out property <[ListRow]> languages;
+    /// What the first run chose: label, value.
+    in-out property <[ListRow]> first-run-summary;
 }

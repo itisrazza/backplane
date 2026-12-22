@@ -6,6 +6,8 @@ export struct DialogButton {
     label: string,
     /// The one Enter presses. For anything that destroys data, Cancel.
     default: bool,
+    /// Zero for the usual 88 px, for a label that needs more.
+    width: length,
 }
 
 /// Dims the page under a modal dialogue and centres it. The top bar stays
@@ -93,7 +95,7 @@ export component Dialog inherits Rectangle {
                 alignment: end;
 
                 for button[index] in root.buttons: BevelButton {
-                    width: 88px;
+                    width: button.width > 0 ? button.width : 88px;
                     y: (parent.height - self.height) / 2;
                     label: button.label;
                     default: button.default;

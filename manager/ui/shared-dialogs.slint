@@ -1,0 +1,236 @@
+import { Theme, PixelText } from "theme.slint";
+import { Icons } from "icons.slint";
+import { BevelButton, Sunken } from "widgets.slint";
+import { Field, Dropdown, CheckBox, FormRow } from "forms.slint";
+import { ListView, SidebarHeading, CompactRow } from "lists.slint";
+import { SegmentedProgress } from "meters.slint";
+import { Dialog, AlertBody, AlertKind } from "dialog.slint";
+import { Data } from "data.slint";
+import { Navigation } from "state.slint";
+
+/// A dialogue any page can open, closed by any of its buttons.
+component SharedDialog inherits Dialog {
+    button-clicked => {
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
+}
+
+export component FileDialog inherits SharedDialog {
+    in-out property <int> selected: 0;
+
+    width: 560px;
+    title: "Choose a disc image";
+    icon: Icons.folder;
+    buttons: [{ label: "Cancel" }, { label: "Open", default: true }];
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        Sunken {
+            width: 150px;
+
+            VerticalLayout {
+                alignment: start;
+
+                SidebarHeading {
+                    text: "Backplane";
+                }
+                CompactRow {
+                    icon: Icons.hdd;
+                    label: "System volume";
+                    selected: true;
+                }
+                SidebarHeading {
+                    text: "Attached";
+                }
+                for drive in Data.attached-drives: CompactRow {
+                    icon: drive.icon;
+                    label: drive.name;
+                }
+                SidebarHeading {
+                    text: "Network";
+                }
+                for location in Data.network-locations: CompactRow {
+                    icon: location.icon;
+                    label: location.name;
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            horizontal-stretch: 1;
+
+            HorizontalLayout {
+                spacing: 6px;
+
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.hdd;
+                }
+                Text {
+                    text: "System volume ›";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                BevelButton {
+                    icon: Icons.arrow-left;
+                    label: "Up";
+                }
+                BevelButton {
+                    icon: Icons.plus-lg;
+                    label: "New folder";
+                }
+            }
+
+            ListView {
+                height: 148px;
+                columns: [{ title: "Name" }, { title: "Size", width: 64px, numeric: true }, { title: "Changed", width: 80px }];
+                rows: Data.files;
+                selected <=> root.selected;
+            }
+
+            FormRow {
+                label: "File name";
+                label-width: 72px;
+
+                Field {
+                    horizontal-stretch: 1;
+                }
+            }
+
+            FormRow {
+                label: "Show";
+                label-width: 72px;
+
+                Dropdown {
+                    horizontal-stretch: 1;
+                    options: ["Disc images (*.iso, *.img)", "All files"];
+                }
+            }
+        }
+    }
+}
+
+export component EnvironmentPickerDialog inherits SharedDialog {
+    in property <string> purpose;
+    in-out property <int> selected: 0;
+
+    width: 420px;
+    title: "Choose an environment";
+    icon: Icons.box-fill;
+    buttons: [{ label: "Cancel" }, { label: "Choose", default: true }];
+
+    Text {
+        text: root.purpose;
+    }
+
+    ListView {
+        height: 148px;
+        columns: [{ title: "Environment" }, { title: "", width: 140px }];
+        rows: Data.environment-choices;
+        selected <=> root.selected;
+    }
+}
+
+export component ErrorDialog inherits SharedDialog {
+    width: 460px;
+    title: "Could not start Windows 2000";
+    icon: Icons.x-circle;
+    buttons: [{ label: "Close", default: true }];
+
+    AlertBody {
+        kind: AlertKind.error;
+        title: "Windows 2000 did not start";
+        text: "QEMU stopped as it started. Nothing else was changed.";
+    }
+
+    Sunken {
+        height: 88px;
+        background: Theme.bar;
+
+        VerticalLayout {
+            padding: 8px;
+            alignment: start;
+
+            PixelText {
+                text: Data.error-details;
+                light: true;
+                color: Theme.on-bar;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        BevelButton {
+            width: 140px;
+            icon: Icons.copy;
+            label: "Copy details";
+        }
+    }
+}
+
+export component ProgressDialog inherits SharedDialog {
+    width: 440px;
+    title: "Exporting Windows 7";
+    icon: Icons.box-arrow-up-right;
+    buttons: [{ label: "Run in background", width: 150px }, { label: "Cancel" }];
+
+    Text {
+        text: "Copying disk.qcow2 to Marte › Backups";
+    }
+
+    SegmentedProgress {
+        value: 0.4;
+    }
+
+    HorizontalLayout {
+        Text {
+            text: "12.4 of 31.0 GiB";
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: "About 6 minutes left";
+            color: Theme.muted;
+        }
+    }
+
+    CheckBox {
+        label: "Shut down Backplane when it finishes";
+    }
+}
+
+export component UnsavedChangesDialog inherits SharedDialog {
+    width: 440px;
+    title: "Unsaved changes";
+    icon: Icons.question-circle;
+    buttons: [{ label: "Discard" }, { label: "Cancel" }, { label: "Apply", default: true }];
+
+    AlertBody {
+        kind: AlertKind.question;
+        title: "Apply the changes to Windows XP's hardware?";
+        text: "You changed Memory. Leaving this page without applying throws them away.";
+    }
+}
+
+export component RestartRequiredDialog inherits SharedDialog {
+    width: 440px;
+    title: "Restart needed";
+    icon: Icons.arrow-clockwise;
+    buttons: [{ label: "Later" }, { label: "Restart now", default: true, width: 110px }];
+
+    AlertBody {
+        kind: AlertKind.information;
+        title: "Windows XP needs to restart to use 1024 MiB";
+        text: "Save your work in Windows XP first. Restart now shuts it down and starts it again.";
+    }
+}

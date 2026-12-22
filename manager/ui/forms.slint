@@ -162,6 +162,8 @@ export component RadioButton inherits HorizontalLayout {
     in property <string> label;
     /// Bold, for an option with a description under it.
     in property <bool> strong;
+    /// Plain text straight after the label, which then needs `strong`.
+    in property <string> detail;
     callback clicked;
 
     spacing: 8px;
@@ -184,12 +186,23 @@ export component RadioButton inherits HorizontalLayout {
         }
     }
 
-    Text {
-        text: root.label;
-        font-family: root.strong ? Theme.bold-font : Theme.body-font;
-        vertical-alignment: center;
+    HorizontalLayout {
         horizontal-stretch: 1;
-        overflow: elide;
+
+        Text {
+            text: root.label;
+            font-family: root.strong ? Theme.bold-font : Theme.body-font;
+            vertical-alignment: center;
+            horizontal-stretch: root.detail == "" ? 1 : 0;
+            overflow: elide;
+        }
+
+        if root.detail != "": Text {
+            text: root.detail;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
     }
 
     TouchArea {

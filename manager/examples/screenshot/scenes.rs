@@ -13,6 +13,8 @@ enum Place {
     },
     /// The Environments page with no environments.
     NoEnvironments,
+    /// A step of the first run, which stands in for the pages.
+    FirstRun(i32),
     Media(i32),
     Devices {
         section: i32,
@@ -145,6 +147,17 @@ pub const SCENES: &[Scene] = &[
     Scene::new("System-Storage", system(10, 0)),
     Scene::new("System-Events", system(11, 0)),
     Scene::new("System-About", system(14, 0)),
+    Scene::new("Dialog-File", Place::Media(0)).over(Overlay::FilePicker),
+    Scene::new("Dialog-Environment", devices(100, 1)).over(Overlay::EnvironmentPicker),
+    Scene::new("Dialog-Error", MAIN).over(Overlay::ErrorDetails),
+    Scene::new("Dialog-Progress", MAIN).over(Overlay::Progress),
+    Scene::new("Dialog-Unsaved", hardware(1)).over(Overlay::UnsavedChanges),
+    Scene::new("Dialog-Restart", hardware(1)).over(Overlay::RestartRequired),
+    Scene::new("FirstRun-Welcome", Place::FirstRun(0)),
+    Scene::new("FirstRun-Network", Place::FirstRun(2)),
+    Scene::new("FirstRun-Password", Place::FirstRun(5)),
+    Scene::new("FirstRun-Environment", Place::FirstRun(6)),
+    Scene::new("FirstRun-Finish", Place::FirstRun(7)),
     Scene::new("Flyout-WiFi", MAIN).flyout(StatusItem::Wifi),
     Scene::new("Flyout-Volume", MAIN).flyout(StatusItem::Volume),
     Scene::new("Flyout-Battery", MAIN).flyout(StatusItem::Battery),
@@ -188,6 +201,10 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
             navigation.set_page(PageId::System);
             navigation.set_system_section(section);
             navigation.set_activity_tab(tab);
+        }
+        Place::FirstRun(step) => {
+            navigation.set_first_run(true);
+            navigation.set_first_run_step(step);
         }
     }
     navigation.set_overlay(scene.overlay);

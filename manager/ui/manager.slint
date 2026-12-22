@@ -6,6 +6,8 @@ import { MediaPage } from "media.slint";
 import { DevicesPage } from "devices.slint";
 import { NetworkPage } from "network.slint";
 import { SystemPage } from "system.slint";
+import { FirstRun } from "first-run.slint";
+import { FileDialog, EnvironmentPickerDialog, ErrorDialog, ProgressDialog, UnsavedChangesDialog, RestartRequiredDialog } from "shared-dialogs.slint";
 import { WifiPasswordDialog } from "network-dialogs.slint";
 import { PairDeviceDialog } from "device-dialogs.slint";
 import { AttachDialog, CreateDiskDialog, AddShareDialog, FileConflictDialog, IncomingFilesDialog } from "media-dialogs.slint";
@@ -32,7 +34,7 @@ export component Manager inherits Window {
 
     VerticalLayout {
         TopBar {
-            pages: [
+            pages: Navigation.first-run ? [] : [
                 { icon: Icons.box-fill, label: "Environments" },
                 { icon: Icons.hdd, label: "Media" },
                 { icon: Icons.pci-card, label: "Devices" },
@@ -52,22 +54,25 @@ export component Manager inherits Window {
             }
         }
 
-        if Navigation.page == PageId.environments: EnvironmentsPage {
+        if Navigation.first-run: FirstRun {
+            vertical-stretch: 1;
+        }
+        if !Navigation.first-run && Navigation.page == PageId.environments: EnvironmentsPage {
             vertical-stretch: 1;
             switch-to(index) => {
                 root.switch-to(index);
             }
         }
-        if Navigation.page == PageId.media: MediaPage {
+        if !Navigation.first-run && Navigation.page == PageId.media: MediaPage {
             vertical-stretch: 1;
         }
-        if Navigation.page == PageId.devices: DevicesPage {
+        if !Navigation.first-run && Navigation.page == PageId.devices: DevicesPage {
             vertical-stretch: 1;
         }
-        if Navigation.page == PageId.network: NetworkPage {
+        if !Navigation.first-run && Navigation.page == PageId.network: NetworkPage {
             vertical-stretch: 1;
         }
-        if Navigation.page == PageId.system: SystemPage {
+        if !Navigation.first-run && Navigation.page == PageId.system: SystemPage {
             vertical-stretch: 1;
         }
     }
@@ -175,6 +180,31 @@ export component Manager inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             network-name: "[Neighbour]";
+        }
+        if Navigation.overlay == Overlay.file-picker: FileDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.environment-picker: EnvironmentPickerDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            purpose: "Redirect [USB serial adapter] to";
+        }
+        if Navigation.overlay == Overlay.error-details: ErrorDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.progress: ProgressDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.unsaved-changes: UnsavedChangesDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.restart-required: RestartRequiredDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
         }
         if Navigation.overlay == Overlay.new-environment: NewEnvironmentWizard {
             x: (parent.width - self.width) / 2;

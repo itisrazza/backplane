@@ -3,6 +3,7 @@
 mod devices;
 mod media;
 mod network;
+mod shared;
 mod system;
 
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
@@ -66,6 +67,7 @@ pub fn show_sample(manager: &Manager) {
     devices::show(&data, &icons);
     network::show(&data, &icons);
     system::show(&data);
+    shared::show(&data, &icons);
 
     data.set_snapshots(rows(&[
         (icons.get_disc(), 0, &["Clean install", "[date]"]),
