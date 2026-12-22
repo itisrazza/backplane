@@ -26,11 +26,13 @@ These decide what happens when the primary environment shuts down. See [Blocking
 
 > **Caution:** Do not use these yet. They are planned, their names may change, and this version rejects any file that contains them.
 
-| Setting | File | Values | If left out |
-|---|---|---|---|
-| `blocks_shutdown` | `vm.toml`, portable environments only | `true` to hold the computer open, or `false` to close by itself | `true` |
-| `shut_down_on` | `vm.toml`, non-blocking environments only | `"request"` to close as soon as the primary environment is asked to shut down, or `"exit"` to wait until it has. Either way, it waits for blocking environments | `"exit"` |
-| `follow_primary`, under `[shutdown]` | `backplane.toml` | `false` to leave the computer on when the primary environment shuts down | `true` |
+The first two go in a portable environment's `vm.toml`, and the last in `backplane.toml`.
+
+| Setting | Values | If left out |
+|---|---|---|
+| `blocks_shutdown` | `true` to hold the computer open, or `false` to close by itself | `true` |
+| `shut_down_on` | `"request"` to close as soon as the primary environment is asked to shut down, or `"exit"` to wait until it has. Either way, it waits for blocking environments. Non-blocking environments only | `"exit"` |
+| `follow_primary`, under `[shutdown]` | `false` to leave the computer on when the primary environment shuts down | `true` |
 
 `"request"` works only when Backplane knows about the request, as when you choose **Shut down** in the interrupt menu. If you shut down from inside Windows, it acts like `"exit"`.
 

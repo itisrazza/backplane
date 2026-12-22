@@ -48,3 +48,16 @@ manager-run *args: manager-image
         -append "console=ttyS0" -serial stdio -nic none \
         -vga none -device virtio-gpu-pci -device virtio-keyboard-pci -device virtio-tablet-pci \
         {{args}}
+
+# Build the user handbook's PDF into target/handbook; needs Pandoc and TeX Live
+handbook-pdf:
+    mkdir -p target/handbook
+    cd docs/handbook && pandoc --file-scope --from gfm+smart --to latex --top-level-division=chapter \
+        --lua-filter pdf/filter.lua --template pdf/template.tex \
+        --metadata title=Backplane --metadata subtitle="User Handbook" --metadata author="Rareș Nistor" \
+        --metadata date="$(git log -1 --date=format:'%B %Y' --format=%cd -- .)" \
+        --variable logo=../../manager/images/logo.png \
+        --output {{justfile_directory()}}/target/handbook/backplane-handbook.tex \
+        [0-9]*.md [a-z]-*.md
+    TEXINPUTS=docs/handbook: latexmk -pdf -interaction=nonstopmode -halt-on-error -quiet \
+        -outdir=target/handbook target/handbook/backplane-handbook.tex

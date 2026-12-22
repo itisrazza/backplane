@@ -21,6 +21,12 @@ Appendices:
 - [D. Glossary](d-glossary.md)
 - [E. Notices](e-notices.md)
 
+## Building the PDF
+
+`just handbook-pdf` builds `target/handbook/backplane-handbook.pdf`, an A5 booklet. It needs [Pandoc](https://pandoc.org) 3 and a TeX Live with pdfLaTeX, latexmk and the `pxfonts`, `titlesec`, `fvextra` and `needspace` packages. On Debian and Ubuntu, `texlive-latex-extra`, `texlive-fonts-recommended`, `texlive-lang-english` and `latexmk` have them.
+
+`pdf/template.tex` sets the page design. `pdf/filter.lua` turns links into page references, notes into ruled boxes, and sizes the tables.
+
 ## For editors
 
 - File names give the reading order: the numbered chapters, then the lettered appendices. This page is not part of the book.
