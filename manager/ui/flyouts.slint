@@ -1,7 +1,7 @@
 import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Bevel, BevelButton } from "widgets.slint";
-import { Slider, FormRow } from "forms.slint";
+import { IconSlider, FormRow } from "forms.slint";
 import { Menu, MenuEntry, MenuEntryKind } from "menu.slint";
 import { Data, WifiNetwork } from "data.slint";
 
@@ -172,33 +172,6 @@ export component WifiFlyout inherits Flyout {
             network: network;
             selected: network.status == "Connected";
         }
-    }
-}
-
-/// A slider between two icons, as in the sound and battery flyouts.
-component IconSlider inherits HorizontalLayout {
-    in property <image> low;
-    in property <image> high;
-    in-out property <float> value;
-
-    spacing: 8px;
-    height: 20px;
-
-    if root.low.width > 0: Icon {
-        source: root.low;
-        y: (parent.height - self.height) / 2;
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-
-        Slider {
-            value <=> root.value;
-        }
-    }
-    if root.high.width > 0: Icon {
-        source: root.high;
-        y: (parent.height - self.height) / 2;
     }
 }
 

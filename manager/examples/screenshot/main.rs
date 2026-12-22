@@ -33,8 +33,8 @@ impl Platform for Headless {
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.first().is_some_and(|arg| arg == "--list") {
-        for name in scenes::NAMES {
-            println!("{name}");
+        for scene in scenes::SCENES {
+            println!("{}", scene.name);
         }
         return Ok(());
     }

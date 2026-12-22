@@ -5,17 +5,19 @@ import { EnvironmentsPage } from "environments.slint";
 import { MediaPage } from "media.slint";
 import { DevicesPage } from "devices.slint";
 import { NetworkPage } from "network.slint";
+import { SystemPage } from "system.slint";
 import { WifiPasswordDialog } from "network-dialogs.slint";
 import { PairDeviceDialog } from "device-dialogs.slint";
 import { AttachDialog, CreateDiskDialog, AddShareDialog, FileConflictDialog, IncomingFilesDialog } from "media-dialogs.slint";
-import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check } from "data.slint";
+import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine } from "data.slint";
 import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
 import { ListRow } from "lists.slint";
+import { Series } from "meters.slint";
 import { Scrim } from "dialog.slint";
 import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } from "flyouts.slint";
 import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Meter, Process, ChartLine, Series, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -65,7 +67,7 @@ export component Manager inherits Window {
         if Navigation.page == PageId.network: NetworkPage {
             vertical-stretch: 1;
         }
-        if Navigation.page == PageId.system: Rectangle {
+        if Navigation.page == PageId.system: SystemPage {
             vertical-stretch: 1;
         }
     }

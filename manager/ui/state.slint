@@ -60,7 +60,9 @@ export global Navigation {
     /// 6 Firewall, 7 Diagnostics; 100 and up for a virtual network, by index.
     in-out property <int> network-section: 0;
     in-out property <int> network-tab: 0;
-    in-out property <int> system-section: 0;
+    /// In the order of the System page's sidebar, from System information
+    /// as 0 to About Backplane as 14.
+    in-out property <int> system-section: 2;
     in-out property <int> activity-tab: 0;
 
     public function close-overlay() {

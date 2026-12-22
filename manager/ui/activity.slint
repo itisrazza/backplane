@@ -1,0 +1,419 @@
+import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Bevel, BevelButton, PageHeader, PropertyTabs, Sunken } from "widgets.slint";
+import { Legend, Series } from "meters.slint";
+import { Data, Meter, Process, ChartLine } from "data.slint";
+import { Navigation } from "state.slint";
+
+/// What the activity summary's colours stand for.
+export global ActivityColors {
+    out property <[Series]> parts: [
+        { label: "Environments", color: Theme.selection },
+        { label: "Backplane", color: Theme.accent },
+        { label: "Host kernel", color: Theme.warning },
+    ];
+}
+
+component Bars inherits HorizontalLayout {
+    in property <int> count;
+    in property <color> ink;
+
+    for bar in root.count: PixelText {
+        text: "|";
+        color: root.ink;
+    }
+}
+
+/// One line of the summary, 31 characters of the pixel font wide.
+component MeterLine inherits HorizontalLayout {
+    in property <Meter> meter;
+
+    width: 248px;
+
+    PixelText {
+        text: root.meter.label;
+    }
+    if root.meter.value != "": PixelText {
+        text: "[";
+        color: Theme.muted;
+    }
+    Bars {
+        count: root.meter.environments;
+        ink: Theme.selection;
+    }
+    Bars {
+        count: root.meter.backplane;
+        ink: Theme.accent;
+    }
+    Bars {
+        count: root.meter.kernel;
+        ink: Theme.warning;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+    if root.meter.value != "": PixelText {
+        text: root.meter.value + "]";
+    }
+}
+
+component Summary inherits Sunken {
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+
+            VerticalLayout {
+                for meter in Data.cpu-meters: MeterLine {
+                    meter: meter;
+                }
+            }
+            VerticalLayout {
+                for meter in Data.memory-meters: MeterLine {
+                    meter: meter;
+                }
+            }
+        }
+
+        Legend {
+            series: ActivityColors.parts;
+        }
+    }
+}
+
+component ProcessCell inherits Rectangle {
+    in property <string> text;
+    in property <length> cell-width;
+    in property <bool> strong;
+    in property <bool> numeric;
+    in property <color> ink;
+
+    horizontal-stretch: root.cell-width == 0 ? 1 : 0;
+    min-width: root.cell-width;
+    preferred-width: root.cell-width;
+    max-width: root.cell-width == 0 ? 10000px : root.cell-width;
+
+    PixelText {
+        x: 6px;
+        width: parent.width - 12px;
+        text: root.text;
+        light: !root.strong;
+        color: root.ink;
+        horizontal-alignment: root.numeric ? right : left;
+        overflow: clip;
+    }
+}
+
+component ProcessHeader inherits Rectangle {
+    in property <string> title;
+    in property <length> cell-width;
+    in property <bool> numeric;
+    in property <bool> sorted;
+
+    horizontal-stretch: root.cell-width == 0 ? 1 : 0;
+    min-width: root.cell-width;
+    preferred-width: root.cell-width;
+    max-width: root.cell-width == 0 ? 10000px : root.cell-width;
+    height: Theme.list-row-height;
+    background: Theme.face;
+
+    Bevel {
+        kind: header;
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        alignment: root.numeric ? end : start;
+
+        Text {
+            text: root.title;
+            vertical-alignment: center;
+        }
+        if root.sorted: Icon {
+            source: Icons.caret-down-fill;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+/// The processes of each environment and of Backplane, as a tree.
+component ProcessTree inherits Sunken {
+    in-out property <int> selected: 0;
+
+    property <length> state-width: 80px;
+
+    VerticalLayout {
+        padding: 1px;
+
+        HorizontalLayout {
+            ProcessHeader {
+                title: "Name";
+                cell-width: 0;
+            }
+            ProcessHeader {
+                title: "State";
+                cell-width: root.state-width;
+            }
+            ProcessHeader {
+                title: "CPU";
+                cell-width: 64px;
+                numeric: true;
+                sorted: true;
+            }
+            ProcessHeader {
+                title: "Memory";
+                cell-width: 64px;
+                numeric: true;
+            }
+            ProcessHeader {
+                title: "Disk";
+                cell-width: 72px;
+                numeric: true;
+            }
+            ProcessHeader {
+                title: "Net";
+                cell-width: 64px;
+                numeric: true;
+            }
+        }
+
+        for process[index] in Data.processes: process-row := Rectangle {
+            property <bool> picked: index == root.selected;
+            property <color> ink: self.picked ? Theme.on-selection : Theme.ink;
+
+            height: 22px;
+            background: self.picked ? Theme.selection : transparent;
+
+            HorizontalLayout {
+                Rectangle {
+                    horizontal-stretch: 1;
+
+                    if process.has-children: Icon {
+                        x: 5px;
+                        width: 10px;
+                        height: 10px;
+                        source: process.expanded ? Icons.caret-down-fill : Icons.caret-right-fill;
+                        colorize: process-row.ink;
+                    }
+                    PixelText {
+                        x: 22px;
+                        width: parent.width - self.x - 6px;
+                        text: process.name;
+                        color: process-row.ink;
+                        overflow: clip;
+                    }
+                }
+                ProcessCell {
+                    cell-width: root.state-width;
+                    text: process.state;
+                    strong: process-row.picked;
+                    ink: process-row.ink;
+                }
+                ProcessCell {
+                    cell-width: 64px;
+                    text: process.cpu;
+                    numeric: true;
+                    strong: process-row.picked;
+                    ink: process-row.ink;
+                }
+                ProcessCell {
+                    cell-width: 64px;
+                    text: process.memory;
+                    numeric: true;
+                    strong: process-row.picked;
+                    ink: process-row.ink;
+                }
+                ProcessCell {
+                    cell-width: 72px;
+                    text: process.disk;
+                    numeric: true;
+                    strong: process-row.picked;
+                    ink: process-row.ink;
+                }
+                ProcessCell {
+                    cell-width: 64px;
+                    text: process.net;
+                    numeric: true;
+                    strong: process-row.picked;
+                    ink: process-row.ink;
+                }
+            }
+
+            TouchArea {
+                clicked => {
+                    root.selected = index;
+                }
+            }
+        }
+    }
+}
+
+component ChartLabel inherits Text {
+    font-size: 11px;
+    color: Theme.muted;
+}
+
+/// Lines over the last minute, on five grid lines with labels at the top,
+/// middle and bottom.
+component LineChart inherits Sunken {
+    in property <[ChartLine]> lines;
+    in property <string> top;
+    in property <string> middle;
+    in property <length> plot-height;
+
+    property <length> left: 8px + 36px;
+    property <length> plot-width: self.width - root.left - 8px;
+    property <length> step: root.plot-height / 4;
+
+    height: root.plot-height + 36px;
+
+    for row in 5: Rectangle {
+        x: root.left;
+        y: 12px + row * root.step;
+        width: root.plot-width;
+        height: 1px;
+        background: Theme.divider;
+    }
+
+    for label[index] in [root.top, root.middle, "0"]: ChartLabel {
+        x: 8px;
+        y: 12px + index * 2 * root.step - self.height / 2;
+        width: 30px;
+        text: label;
+        horizontal-alignment: right;
+    }
+
+    for line in root.lines: Path {
+        x: root.left;
+        y: 12px;
+        width: root.plot-width;
+        height: root.plot-height;
+        viewbox-width: 1000;
+        viewbox-height: 100;
+        commands: line.commands;
+        stroke: line.color;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+
+    ChartLabel {
+        x: root.left;
+        y: root.plot-height + 16px;
+        text: "60 s ago";
+    }
+    ChartLabel {
+        x: root.left + root.plot-width - self.width;
+        y: root.plot-height + 16px;
+        text: "now";
+    }
+}
+
+component History inherits VerticalLayout {
+    spacing: 12px;
+
+    VerticalLayout {
+        spacing: 4px;
+
+        GroupTitle {
+            text: "Processor";
+            font-size: Theme.label-size;
+        }
+        LineChart {
+            lines: Data.cpu-history;
+            top: "100%";
+            middle: "50%";
+            plot-height: 96px;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 4px;
+
+        GroupTitle {
+            text: "Memory";
+            font-size: Theme.label-size;
+        }
+        LineChart {
+            lines: Data.memory-history;
+            top: Data.memory-total;
+            middle: Data.memory-half;
+            plot-height: 76px;
+        }
+    }
+
+    Legend {
+        series: [
+            { label: "Windows XP", color: Theme.selection },
+            { label: "Management VM", color: Theme.accent },
+            { label: "Proxy VM", color: Theme.warning },
+        ];
+    }
+}
+
+export component ActivityPage inherits VerticalLayout {
+    PageHeader {
+        title: "Activity";
+        subtitle: "Everything running on this machine, every second";
+
+        BevelButton {
+            icon: Icons.display;
+            label: "Switch to";
+        }
+        BevelButton {
+            icon: Icons.pause-fill;
+            label: "Pause updates";
+        }
+    }
+
+    PropertyTabs {
+        tabs: ["Processes", "History"];
+        current <=> Navigation.activity-tab;
+    }
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        alignment: start;
+
+        if Navigation.activity-tab == 0: VerticalLayout {
+            spacing: 12px;
+
+            Summary { }
+            ProcessTree { }
+            HorizontalLayout {
+                spacing: 4px;
+
+                BevelButton {
+                    icon: Icons.pause-fill;
+                    label: "Pause";
+                }
+                BevelButton {
+                    icon: Icons.power;
+                    label: "Shut down";
+                }
+                BevelButton {
+                    icon: Icons.stop-fill;
+                    label: "Power off";
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: "Sorted by CPU · tree";
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if Navigation.activity-tab == 1: History { }
+    }
+}

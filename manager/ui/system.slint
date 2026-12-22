@@ -1,0 +1,928 @@
+import { Theme, Icon, PixelText, GroupTitle } from "theme.slint";
+import { Icons, LargeIcons } from "icons.slint";
+import { BevelButton, PageHeader, PropertyTabs, SettingsFooter, Sunken } from "widgets.slint";
+import { CheckBox, RadioButton, Dropdown, Field, FormRow, ValueRow, GroupBox, InfoStrip, Slider, IconSlider } from "forms.slint";
+import { ListView, ListRow, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
+import { UsageMeter, StackedBar, Legend } from "meters.slint";
+import { Data } from "data.slint";
+import { Navigation } from "state.slint";
+import { ActivityPage } from "activity.slint";
+
+component SystemRow inherits CompactRow {
+    in property <int> section;
+
+    selected: Navigation.system-section == root.section;
+    clicked => {
+        Navigation.system-section = root.section;
+    }
+}
+
+component SystemSidebar inherits CompactSidebar {
+    VerticalLayout {
+        alignment: start;
+        vertical-stretch: 1;
+
+        SystemRow {
+            section: 0;
+            icon: Icons.info-circle;
+            label: "System information";
+        }
+        SystemRow {
+            section: 1;
+            icon: Icons.bar-chart;
+            label: "Activity";
+        }
+
+        SidebarHeading {
+            text: "Settings";
+        }
+        SystemRow {
+            section: 2;
+            icon: Icons.play-circle;
+            label: "Startup";
+        }
+        SystemRow {
+            section: 3;
+            icon: Icons.display;
+            label: "Display";
+        }
+        SystemRow {
+            section: 4;
+            icon: Icons.keyboard;
+            label: "Keyboard and mouse";
+        }
+        SystemRow {
+            section: 5;
+            icon: Icons.volume-up-fill;
+            label: "Sound";
+        }
+        SystemRow {
+            section: 6;
+            icon: Icons.power;
+            label: "Power";
+        }
+        SystemRow {
+            section: 7;
+            icon: Icons.clock;
+            label: "Date and time";
+        }
+        SystemRow {
+            section: 8;
+            icon: Icons.shield-lock;
+            label: "Security";
+        }
+        SystemRow {
+            section: 9;
+            icon: Icons.cloud-arrow-down;
+            label: "Updates";
+        }
+
+        SidebarHeading {
+            text: "Maintenance";
+        }
+        SystemRow {
+            section: 10;
+            icon: Icons.hdd;
+            label: "Storage usage";
+        }
+        SystemRow {
+            section: 11;
+            icon: Icons.list-task;
+            label: "Event viewer";
+        }
+        SystemRow {
+            section: 12;
+            icon: Icons.tools;
+            label: "Configuration backup";
+        }
+        SystemRow {
+            section: 13;
+            icon: Icons.tools;
+            label: "Recovery";
+        }
+
+        SidebarHeading {
+            text: "About";
+        }
+        SystemRow {
+            section: 14;
+            icon: Icons.info-circle;
+            label: "About Backplane";
+        }
+    }
+}
+
+/// The padded column of a settings page.
+component Body inherits VerticalLayout {
+    vertical-stretch: 1;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 12px;
+    alignment: start;
+}
+
+/// A settings page: its header, its settings, and Revert and Apply.
+component SettingsPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> defaults: true;
+
+    PageHeader {
+        title: root.title;
+        subtitle: root.subtitle;
+        commands: false;
+    }
+
+    Body {
+        @children
+    }
+
+    SettingsFooter {
+        defaults: root.defaults;
+    }
+}
+
+component Properties inherits GroupBox {
+    in property <[ListRow]> rows;
+    in property <length> label-width: 92px;
+
+    for row in root.rows: ValueRow {
+        label: row.cells[0];
+        value: row.cells[1];
+        label-width: root.label-width;
+    }
+}
+
+component InformationPage inherits VerticalLayout {
+    in-out property <int> tab;
+
+    PageHeader {
+        title: "System information";
+        subtitle: Data.machine-model;
+
+        BevelButton {
+            icon: Icons.copy;
+            label: "Copy report";
+        }
+        BevelButton {
+            icon: Icons.bar-chart;
+            label: "Activity";
+            clicked => {
+                Navigation.system-section = 1;
+            }
+        }
+    }
+
+    PropertyTabs {
+        tabs: ["Overview", "Hardware", "Firmware", "Virtualisation", "Components"];
+        current <=> root.tab;
+    }
+
+    Body {
+        if root.tab == 0: VerticalLayout {
+            spacing: 12px;
+
+            Properties {
+                title: "Machine";
+                rows: Data.machine-info;
+            }
+            Properties {
+                title: "Backplane";
+                rows: Data.backplane-info;
+            }
+        }
+    }
+}
+
+component StartupPage inherits SettingsPage {
+    title: "Startup";
+    subtitle: "What starts when the machine does";
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        VerticalLayout {
+            spacing: 12px;
+            horizontal-stretch: 1;
+
+            GroupBox {
+                title: "Start up";
+
+                FormRow {
+                    label: "Default environment";
+
+                    Dropdown {
+                        horizontal-stretch: 1;
+                        options: ["Windows XP", "Windows 2000", "Windows 7"];
+                    }
+                }
+                ValueRow {
+                    label: "Also starts";
+                    value: "Proxy VM (autostart)";
+                }
+            }
+            GroupBox {
+                title: "Splash";
+
+                CheckBox {
+                    label: "Show the splash while the default environment boots";
+                    checked: true;
+                }
+            }
+        }
+
+        Rectangle {
+            width: 200px;
+            background: Theme.bar;
+
+            Text {
+                text: "Splash preview";
+                color: Theme.on-bar;
+            }
+        }
+    }
+
+    GroupBox {
+        title: "Management";
+
+        CheckBox {
+            label: "Keep the management VM running in the background";
+        }
+        Text {
+            text: "Opens faster from Settings, at the cost of its memory.";
+            color: Theme.muted;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component DisplayPage inherits SettingsPage {
+    in-out property <int> scaling;
+    in-out property <float> brightness: Data.brightness;
+
+    title: "Display";
+    subtitle: "Built-in panel · 1366×768";
+
+    GroupBox {
+        title: "Brightness";
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            IconSlider {
+                horizontal-stretch: 1;
+                low: Icons.brightness-high;
+                value <=> root.brightness;
+            }
+            Text {
+                text: "\{round(root.brightness * 100)}%";
+                vertical-alignment: center;
+            }
+        }
+        CheckBox {
+            label: "Dim after 2 minutes on battery";
+            checked: true;
+        }
+    }
+
+    GroupBox {
+        title: "Environments smaller than the panel";
+
+        for option[index] in ["Scale to fit, keeping the shape", "Whole-number scale only, sharp", "Centre, unscaled", "Stretch to fill"]: RadioButton {
+            label: option;
+            checked: root.scaling == index;
+            clicked => {
+                root.scaling = index;
+            }
+        }
+    }
+
+    InfoStrip {
+        text: "The host draws the screen; these apply to every environment.";
+    }
+}
+
+/// A slider in a form row.
+component SliderRow inherits FormRow {
+    in-out property <float> value;
+
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        height: 20px;
+
+        Slider {
+            value <=> root.value;
+        }
+    }
+}
+
+component KeyboardPage inherits SettingsPage {
+    title: "Keyboard and mouse";
+    subtitle: "Used by the host, passed on to environments";
+
+    GroupBox {
+        title: "Keyboard";
+
+        FormRow {
+            label: "Layout";
+
+            Dropdown {
+                horizontal-stretch: 1;
+                options: ["English (New Zealand)", "English (US)", "Māori"];
+            }
+        }
+        SliderRow {
+            label: "Repeat delay";
+            value: 0.4;
+        }
+        SliderRow {
+            label: "Repeat rate";
+            value: 0.6;
+        }
+    }
+
+    GroupBox {
+        title: "Touchpad and mouse";
+
+        SliderRow {
+            label: "Pointer speed";
+            value: 0.5;
+        }
+        CheckBox {
+            label: "Tap to click";
+            checked: true;
+        }
+        CheckBox {
+            label: "Natural scrolling";
+        }
+    }
+
+    GroupBox {
+        title: "Menu key";
+
+        ValueRow {
+            label: "Interrupt menu";
+            value: "Power button, or Ctrl+Alt+Home";
+        }
+    }
+}
+
+component SoundPage inherits VerticalLayout {
+    PageHeader {
+        title: "Sound";
+        subtitle: Data.sound-output;
+
+        BevelButton {
+            icon: Icons.play-fill;
+            label: "Test sound";
+        }
+    }
+
+    Body {
+        GroupBox {
+            title: "Output";
+
+            FormRow {
+                label: "Device";
+
+                Dropdown {
+                    horizontal-stretch: 1;
+                    options: [Data.sound-output, "Headphones"];
+                }
+            }
+            FormRow {
+                label: "Volume";
+
+                IconSlider {
+                    horizontal-stretch: 1;
+                    low: Icons.volume-down;
+                    high: Icons.volume-up-fill;
+                    value: Data.volume;
+                }
+            }
+            CheckBox {
+                label: "Mute";
+            }
+        }
+
+        GroupBox {
+            title: "Environments";
+
+            SliderRow {
+                label: "Windows XP";
+                value: 1;
+            }
+            SliderRow {
+                label: "Proxy VM";
+                value: 0.4;
+            }
+            CheckBox {
+                label: "Mute environments in the background";
+                checked: true;
+            }
+        }
+    }
+
+    SettingsFooter {
+        defaults: true;
+    }
+}
+
+component PowerPage inherits SettingsPage {
+    title: "Power";
+    subtitle: "Battery · \{round(Data.battery * 100)}%, charging";
+
+    GroupBox {
+        title: "Battery";
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Icon {
+                source: Icons.battery-charging;
+                y: (parent.height - self.height) / 2;
+            }
+            VerticalLayout {
+                alignment: center;
+
+                UsageMeter {
+                    width: 200px;
+                    value: Data.battery;
+                }
+            }
+            Text {
+                text: "\{round(Data.battery * 100)}%, full in 40 minutes";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    GroupBox {
+        title: "When";
+
+        FormRow {
+            label: "Power button";
+
+            Dropdown {
+                horizontal-stretch: 1;
+                options: ["Open the interrupt menu", "Suspend", "Shut down"];
+            }
+        }
+        FormRow {
+            label: "Lid closes";
+
+            Dropdown {
+                horizontal-stretch: 1;
+                options: ["Suspend", "Do nothing"];
+            }
+        }
+        FormRow {
+            label: "Battery at 5%";
+
+            Dropdown {
+                horizontal-stretch: 1;
+                options: ["Suspend, then shut down", "Shut down"];
+            }
+        }
+    }
+
+    InfoStrip {
+        text: "Suspending pauses every environment; they carry on when the machine wakes.";
+    }
+}
+
+component DateTimePage inherits SettingsPage {
+    title: "Date and time";
+    subtitle: Data.date-long;
+    defaults: false;
+
+    GroupBox {
+        title: "Time";
+
+        CheckBox {
+            label: "Set automatically from the internet";
+            checked: true;
+        }
+        FormRow {
+            label: "Date";
+
+            Field {
+                width: 120px;
+                text: "22/12/2026";
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        FormRow {
+            label: "Time";
+
+            Field {
+                width: 120px;
+                text: Data.clock;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    GroupBox {
+        title: "Time zone";
+
+        FormRow {
+            label: "Zone";
+
+            Dropdown {
+                horizontal-stretch: 1;
+                options: ["Pacific/Auckland (NZDT, +13:00)", "Pacific/Chatham (CHADT, +13:45)", "UTC"];
+            }
+        }
+        CheckBox {
+            label: "Use the 24-hour clock";
+            checked: true;
+        }
+    }
+
+    InfoStrip {
+        text: "Each environment's clock follows this, as local time or UTC (its Clock setting).";
+    }
+}
+
+component SecurityPage inherits SettingsPage {
+    title: "Security";
+    subtitle: "Who can change this machine";
+    defaults: false;
+
+    GroupBox {
+        title: "Supervisor password";
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Icon {
+                source: Icons.unlock;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "Not set";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            BevelButton {
+                width: 96px;
+                icon: Icons.key;
+                label: "Set…";
+            }
+        }
+    }
+
+    GroupBox {
+        title: "Ask for it before";
+
+        CheckBox {
+            label: "Opening Settings";
+        }
+        CheckBox {
+            label: "Switching environments";
+        }
+        CheckBox {
+            label: "Shutting down or restarting";
+        }
+    }
+
+    GroupBox {
+        title: "Kiosk";
+
+        CheckBox {
+            label: "Only ever run the default environment";
+        }
+    }
+
+    InfoStrip {
+        text: "There is no supervisor or permissions model yet.";
+    }
+}
+
+component UpdatesPage inherits VerticalLayout {
+    in-out property <int> tab;
+
+    PageHeader {
+        title: "Updates";
+        subtitle: "Last checked today at 20:15";
+
+        BevelButton {
+            icon: Icons.arrow-clockwise;
+            label: "Check now";
+        }
+        BevelButton {
+            icon: Icons.file-earmark;
+            label: "Install from file";
+        }
+    }
+
+    PropertyTabs {
+        tabs: ["Available", "Preferences", "History"];
+        current <=> root.tab;
+    }
+
+    Body {
+        if root.tab == 0: VerticalLayout {
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 12px;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        width: 32px;
+                        height: 32px;
+                        source: LargeIcons.cloud-arrow-down;
+                        colorize: Theme.selection;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 2px;
+                    alignment: center;
+                    horizontal-stretch: 1;
+
+                    Text {
+                        text: "Backplane 1.01 is ready";
+                        font-family: Theme.title-font;
+                        font-size: Theme.heading-size;
+                    }
+                    Text {
+                        text: "48 MiB · [release date]";
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+
+                    BevelButton {
+                        width: 96px;
+                        label: "Install";
+                        default: true;
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "What's new";
+
+                Text {
+                    text: "[release notes]";
+                }
+                Text {
+                    text: "[release notes]";
+                }
+            }
+
+            InfoStrip {
+                text: "The machine restarts to finish. Running environments are shut down first, and nothing changes if it fails.";
+            }
+        }
+    }
+}
+
+component StoragePage inherits VerticalLayout {
+    PageHeader {
+        title: "Storage usage";
+        subtitle: Data.storage-summary;
+
+        BevelButton {
+            icon: Icons.trash;
+            label: "Clean up…";
+        }
+    }
+
+    Body {
+        VerticalLayout {
+            spacing: 12px;
+
+            StackedBar {
+                series: Data.storage-use;
+            }
+            HorizontalLayout {
+                Legend {
+                    horizontal-stretch: 1;
+                    series: Data.storage-use;
+                }
+                Text {
+                    text: Data.storage-free;
+                }
+            }
+        }
+        ListView {
+            height: 148px;
+            columns: [{ title: "Item" }, { title: "Size", width: 96px, numeric: true }, { title: "", width: 120px }];
+            rows: Data.storage-items;
+        }
+        Text {
+            text: "The host's own disk is read only here.";
+            color: Theme.muted;
+        }
+    }
+}
+
+component EventsPage inherits VerticalLayout {
+    in-out property <int> selected: Data.events.length - 1;
+
+    PageHeader {
+        title: "Event viewer";
+        subtitle: "Host services, newest first";
+
+        BevelButton {
+            icon: Icons.download;
+            label: "Save log";
+        }
+        BevelButton {
+            icon: Icons.trash;
+            label: "Clear";
+        }
+    }
+
+    Body {
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+
+            BevelButton {
+                icon: Icons.filter;
+                label: "All services";
+                menu: true;
+            }
+            BevelButton {
+                icon: Icons.exclamation-triangle;
+                label: "Warnings and errors";
+                menu: true;
+            }
+        }
+        ListView {
+            height: 148px;
+            columns: [{ title: "Time", width: 80px }, { title: "Source", width: 100px }, { title: "Message" }];
+            rows: Data.events;
+            selected <=> root.selected;
+        }
+        Sunken {
+            height: 112px;
+            background: Theme.bar;
+
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+
+                PixelText {
+                    text: Data.event-log;
+                    light: true;
+                    color: Theme.on-bar;
+                }
+            }
+        }
+    }
+}
+
+component AboutPage inherits VerticalLayout {
+    alignment: center;
+    padding: 24px;
+    spacing: 12px;
+
+    // The logo is drawn for the black bar, so it sits on black here too.
+    HorizontalLayout {
+        alignment: center;
+
+        Rectangle {
+            width: 114px;
+            height: 96px;
+            background: Theme.bar;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("../images/logo.png");
+                image-rendering: pixelated;
+            }
+        }
+    }
+    Text {
+        text: "Backplane 1.00";
+        font-family: Theme.title-font;
+        font-size: 32px;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: "Old operating systems on modern hardware.";
+        horizontal-alignment: center;
+    }
+    Text {
+        text: "Backplane is free software under the GPL, version 2 or later. The management program links Slint, so as built it is GPL version 3.";
+        color: Theme.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    Text {
+        text: "Fonts: Nunito Sans (OFL 1.1), PxPlus Toshiba (CC BY-SA 4.0). Icons: Bootstrap Icons (MIT).";
+        color: Theme.muted;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+
+        BevelButton {
+            width: 140px;
+            icon: Icons.file-earmark;
+            label: "Licences";
+        }
+        BevelButton {
+            width: 140px;
+            icon: Icons.link-45deg;
+            label: "Source code";
+        }
+    }
+}
+
+/// A page not drawn in the design yet: only its header.
+component PlainPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    PageHeader {
+        title: root.title;
+        subtitle: root.subtitle;
+        commands: false;
+    }
+
+    Body { }
+}
+
+export component SystemPage inherits HorizontalLayout {
+    property <int> section: Navigation.system-section;
+
+    SystemSidebar { }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        if root.section == 0: InformationPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 1: ActivityPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 2: StartupPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 3: DisplayPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 4: KeyboardPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 5: SoundPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 6: PowerPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 7: DateTimePage {
+            vertical-stretch: 1;
+        }
+        if root.section == 8: SecurityPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 9: UpdatesPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 10: StoragePage {
+            vertical-stretch: 1;
+        }
+        if root.section == 11: EventsPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 12: PlainPage {
+            vertical-stretch: 1;
+            title: "Configuration backup";
+            subtitle: "Save Backplane's settings, or bring them back";
+        }
+        if root.section == 13: PlainPage {
+            vertical-stretch: 1;
+            title: "Recovery";
+            subtitle: "Put things right when the machine will not start";
+        }
+        if root.section == 14: AboutPage {
+            vertical-stretch: 1;
+        }
+    }
+}

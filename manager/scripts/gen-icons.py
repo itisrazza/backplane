@@ -13,6 +13,7 @@ LARGE = [
     "bluetooth",
     "box-fill",
     "check-circle",
+    "cloud-arrow-down",
     "device-hdd",
     "disc",
     "display",

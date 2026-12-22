@@ -1,4 +1,5 @@
 import { ListRow } from "lists.slint";
+import { Series } from "meters.slint";
 
 export struct Environment {
     name: string,
@@ -100,6 +101,38 @@ export struct Check {
     text: string,
 }
 
+/// A line of the activity summary, in the style of htop: a label, bars for
+/// what the environments, Backplane and the host kernel use, and a value.
+/// A line with no bars and no value is just its label.
+export struct Meter {
+    label: string,
+    environments: int,
+    backplane: int,
+    kernel: int,
+    value: string,
+}
+
+export struct Process {
+    name: string,
+    /// Zero for an environment or Backplane, one for a process under it.
+    depth: int,
+    /// Whether its processes show, for one at depth zero that has some.
+    expanded: bool,
+    has-children: bool,
+    state: string,
+    cpu: string,
+    memory: string,
+    disk: string,
+    net: string,
+}
+
+/// A line on a chart: SVG path commands in a box 1000 wide and 100 high,
+/// with 0 at the top.
+export struct ChartLine {
+    color: color,
+    commands: string,
+}
+
 /// What the host tells the UI. Until the UI talks to backplaned, the program
 /// fills it with sample data.
 export global Data {
@@ -185,8 +218,26 @@ export global Data {
     in-out property <[Check]> diagnostics;
     in-out property <string> diagnostics-output;
 
-    in-out property <[ListRow]> processes;
+    in-out property <[Meter]> cpu-meters;
+    in-out property <[Meter]> memory-meters;
+    in-out property <[Process]> processes;
+    in-out property <[ChartLine]> cpu-history;
+    in-out property <[ChartLine]> memory-history;
+    in-out property <string> memory-total;
+    in-out property <string> memory-half;
+    /// System information: the machine, then Backplane; label, value.
+    in-out property <string> machine-model;
+    in-out property <[ListRow]> machine-info;
+    in-out property <[ListRow]> backplane-info;
+    in-out property <[Series]> storage-use;
+    in-out property <string> storage-summary;
+    in-out property <string> storage-free;
+    /// Item, size, note.
+    in-out property <[ListRow]> storage-items;
+    in-out property <string> date-long;
+    /// Time, source, message.
     in-out property <[ListRow]> events;
+    in-out property <string> event-log;
     in-out property <[ListRow]> updates;
     in-out property <[ListRow]> files;
 }

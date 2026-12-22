@@ -257,6 +257,33 @@ export component Slider inherits VerticalLayout {
     }
 }
 
+/// A slider between two icons, such as for volume or brightness.
+export component IconSlider inherits HorizontalLayout {
+    in property <image> low;
+    in property <image> high;
+    in-out property <float> value;
+
+    spacing: 8px;
+    height: 20px;
+
+    if root.low.width > 0: Icon {
+        source: root.low;
+        y: (parent.height - self.height) / 2;
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+
+        Slider {
+            value <=> root.value;
+        }
+    }
+    if root.high.width > 0: Icon {
+        source: root.high;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
 /// A label column beside a form control.
 export component FormRow inherits HorizontalLayout {
     in property <string> label;
