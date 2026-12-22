@@ -16,3 +16,4 @@
 | **Redirect** | To send a USB device to an environment of your choice. |
 | **Utility environment** | A portable environment that does a job for the others in the background, such as running a proxy |
 | **Virtual disk** | A file that an environment sees as a hard disk. |
+| **X server** | A program that draws the windows of Linux programs, which may be running in another environment |

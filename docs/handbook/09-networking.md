@@ -63,11 +63,35 @@ For a tunnel to a single service, do the same with the port it uses, and point t
 
 > **Caution:** A proxy or tunnel protects the connection, not what comes through it. A harmful file is just as harmful when it arrives by VPN.
 
+## Using a modern web browser
+
+Browsers for Windows XP cannot open much of today's web. A browser in a Linux environment can, and its window can appear on the XP desktop beside your other programs.
+
+Two programs in Windows XP make this work. An **X server**, such as Xming, draws the windows of Linux programs. An **SSH client**, such as PuTTY, connects to Linux and carries those windows back.
+
+1. Make a portable environment as in [Sharing a proxy or VPN](#sharing-a-proxy-or-vpn), but with at least 2048 MB of memory, and open a door to SSH instead of a proxy:
+
+   ```toml
+   extra_args = ["-nic", "user,model=e1000,hostfwd=tcp:127.0.0.1:2222-:22"]
+   ```
+
+2. In Linux, install a web browser, an SSH server and `xauth`, and check that the SSH server allows X11 forwarding.
+3. In Windows XP, install the X server and the SSH client. Choose versions that still run on Windows XP.
+4. Start the X server.
+5. In PuTTY, enter `10.0.2.2` as the host name and `2222` as the port. Under **Connection**, **SSH**, **X11**, tick **Enable X11 forwarding**. Then choose **Open** and sign in.
+6. Type the browser's name, such as `firefox`, and press Enter.
+
+The browser is really running in Linux, so its downloads are saved there, and its sound does not come through to Windows XP. Video is likely to be jerky.
+
+> **Tip:** If this is too slow, or a program misbehaves, VNC is a simpler alternative. It shows the whole Linux desktop in one window. Or skip all of this, and use **Switch to…** to visit the Linux environment full screen.
+
+> **Caution:** What you type still passes through Windows XP, where a harmful program could read it. For banking and other important passwords, use **Switch to…** and type them in the Linux environment directly.
+
 ## Staying safe
 
 Old operating systems no longer get security updates, and Windows XP has known faults that will never be fixed. Backplane helps by keeping an environment behind the computer's own connection, where others cannot reach in. It cannot protect you from what you open yourself.
 
-- Do your banking, email and everyday browsing on something newer.
+- Do your banking, email and everyday browsing on something newer, such as an up-to-date Linux environment.
 - Only run programs you trust, from places you trust.
 - If an environment does not need the network, take its network card out: delete the `[network]` section from its `vm.toml`.
 - Keep backups. See [Backing up](07-environments.md#backing-up).

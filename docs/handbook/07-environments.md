@@ -57,10 +57,11 @@ Not every environment needs to be looked at. A portable one can run a small, up-
 - **A VPN**, such as Tailscale, to reach computers at home or at work.
 - **A proxy**, which older programs connect through to reach services on the internet that they could not reach safely, or at all, by themselves.
 - **A tunnel**, such as SSH, which carries an old program's unprotected connection across the internet in a protected one.
+- **A modern web browser**, which runs in Linux but shows its window on the Windows XP desktop.
 
 The modern system does the talking to the outside world, and gets security updates. The old one only has to talk to its neighbour.
 
-Set `autostart = true` in its `vm.toml` to have it start with Backplane. [Sharing a proxy or VPN](09-networking.md#sharing-a-proxy-or-vpn) explains how to connect the others to it.
+Set `autostart = true` in its `vm.toml` to have it start with Backplane. [Sharing a proxy or VPN](09-networking.md#sharing-a-proxy-or-vpn) explains how to connect the others to it, and [Using a modern web browser](09-networking.md#using-a-modern-web-browser) covers the browser.
 
 > **Note:** The computer turns itself off only when nothing is running. With a utility environment in the background, shutting down Windows shows you that environment instead. Turn everything off from the manager, as in [Turning the computer off](04-everyday-use.md#turning-the-computer-off).
 
