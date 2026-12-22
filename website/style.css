@@ -82,6 +82,8 @@ pre code { overflow-wrap: normal; }
 .status a, .fun a { color: #fff; }
 .split { display: grid; grid-template-columns: 2fr 3fr; gap: 24px 64px; }
 .split p { font-size: 1.12rem; }
+.first { padding-top: 0; }
+.first p:last-child { margin: 0; }
 dl { border-top: 1px solid var(--rule); }
 dt { font-weight: 700; padding-top: 16px; }
 dd { margin: 0; padding-bottom: 16px; border-bottom: 1px solid var(--rule); color: var(--muted); }

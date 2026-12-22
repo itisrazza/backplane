@@ -165,9 +165,9 @@ def main() -> None:
         )
         (OUTPUT / path).write_text(html)
 
-    write("index.html", "Backplane: Windows XP on newer computers",
-          "Backplane runs older operating systems such as Windows XP on newer computers, "
-          "as if they were native.",
+    write("index.html", "Backplane: old operating systems on newer computers",
+          "Backplane runs older operating systems on newer computers, "
+          "as if they were native. Windows XP comes first.",
           (SITE / "pages/index.html").read_text(), "home")
     download = Template((SITE / "pages/download.html").read_text())
     write("download.html", "Download Backplane",
