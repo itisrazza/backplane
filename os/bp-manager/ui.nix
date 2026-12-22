@@ -23,6 +23,8 @@ rustPlatform.buildRustPackage {
       (root + "/Cargo.lock")
       (root + "/host")
       (root + "/manager")
+      # A workspace member: Cargo reads its manifest to load the workspace.
+      (root + "/guest/linux/agent")
     ];
   };
   cargoLock.lockFile = root + "/Cargo.lock";

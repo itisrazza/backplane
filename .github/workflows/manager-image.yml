@@ -8,6 +8,7 @@ on:
       - os/bp-manager/**
       - host/**
       - manager/**
+      - guest/linux/agent/**
       - Cargo.toml
       - Cargo.lock
   pull_request:
