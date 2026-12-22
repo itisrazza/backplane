@@ -68,6 +68,38 @@ export struct Device {
     note: string,
 }
 
+export struct VirtualNetwork {
+    name: string,
+    /// NAT, Private or Host-only.
+    kind: string,
+    subnet: string,
+    gateway: string,
+    /// Environment, address.
+    connected: [ListRow],
+}
+
+export enum TopologyKind {
+    /// The host, which every environment's traffic passes through.
+    host,
+    /// An interface, or an environment that is running.
+    running,
+    stopped,
+    /// Outside Backplane, such as the internet.
+    outside,
+}
+
+export struct TopologyNode {
+    title: string,
+    detail: string,
+    kind: TopologyKind,
+}
+
+/// One step of a network check.
+export struct Check {
+    passed: bool,
+    text: string,
+}
+
 /// What the host tells the UI. Until the UI talks to backplaned, the program
 /// fills it with sample data.
 export global Data {
@@ -132,11 +164,26 @@ export global Data {
     /// Bluetooth devices in pairing mode: name, signal.
     in-out property <[ListRow]> nearby-bluetooth;
 
+    in-out property <string> connection-status;
+    in-out property <string> internet-status;
+    /// Interface, type, address.
     in-out property <[ListRow]> interfaces;
+    /// Environment, how it reaches the network.
+    in-out property <[ListRow]> environment-routes;
+    in-out property <string> wifi-interface;
+    /// The networks the Wi-Fi page lists: name, secured (any text for
+    /// yes), state.
     in-out property <[ListRow]> wifi-networks;
-    in-out property <[ListRow]> virtual-networks;
+    in-out property <[VirtualNetwork]> virtual-networks;
+    /// The chain from the internet down to the host, then the environments
+    /// on the host's network, and the portable ones the last of them routes.
+    in-out property <[TopologyNode]> topology-uplink;
+    in-out property <[TopologyNode]> topology-environments;
+    in-out property <[TopologyNode]> topology-portables;
+    /// Way, environment, traffic, action.
     in-out property <[ListRow]> firewall-rules;
-    in-out property <[ListRow]> diagnostics;
+    in-out property <[Check]> diagnostics;
+    in-out property <string> diagnostics-output;
 
     in-out property <[ListRow]> processes;
     in-out property <[ListRow]> events;

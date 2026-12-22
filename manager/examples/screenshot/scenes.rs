@@ -39,6 +39,13 @@ pub const NAMES: &[&str] = &[
     "Devices-Pair",
     "Devices-Input",
     "Devices-Graphics",
+    "Network",
+    "Network-WiFi",
+    "Network-WiFi-Password",
+    "Network-Topology",
+    "Network-Virtual",
+    "Network-Firewall",
+    "Network-Diagnostics",
     "Flyout-WiFi",
     "Flyout-Volume",
     "Flyout-Battery",
@@ -76,6 +83,11 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         navigation.set_page(PageId::Devices);
         navigation.set_devices_section(section);
         navigation.set_device_tab(tab);
+        navigation.set_overlay(overlay);
+    };
+    let network = |section: i32, overlay: Overlay| {
+        navigation.set_page(PageId::Network);
+        navigation.set_network_section(section);
         navigation.set_overlay(overlay);
     };
     match name {
@@ -122,6 +134,13 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
         "Devices-Pair" => device(200, 0, Overlay::PairDevice),
         "Devices-Input" => device(301, 0, Overlay::None),
         "Devices-Graphics" => device(303, 0, Overlay::None),
+        "Network" => network(0, Overlay::None),
+        "Network-WiFi" => network(3, Overlay::None),
+        "Network-WiFi-Password" => network(3, Overlay::WifiPassword),
+        "Network-Topology" => network(1, Overlay::None),
+        "Network-Virtual" => network(100, Overlay::None),
+        "Network-Firewall" => network(6, Overlay::None),
+        "Network-Diagnostics" => network(7, Overlay::None),
         "Flyout-WiFi" => flyout(StatusItem::Wifi),
         "Flyout-Volume" => flyout(StatusItem::Volume),
         "Flyout-Battery" => flyout(StatusItem::Battery),

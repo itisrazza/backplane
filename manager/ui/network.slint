@@ -1,0 +1,591 @@
+import { Theme, Icon, PixelText } from "theme.slint";
+import { Icons } from "icons.slint";
+import { BevelButton, PageHeader, PropertyTabs, SettingsFooter, Sunken } from "widgets.slint";
+import { CheckBox, RadioButton, Dropdown, Field, FormRow, ValueRow, GroupBox, InfoStrip } from "forms.slint";
+import { ListView, SidebarHeading, CompactRow, CompactSidebar } from "lists.slint";
+import { Data, VirtualNetwork, TopologyKind } from "data.slint";
+import { Navigation, Overlay } from "state.slint";
+import { Topology } from "topology.slint";
+
+component NetworkRow inherits CompactRow {
+    in property <int> section;
+
+    selected: Navigation.network-section == root.section;
+    clicked => {
+        Navigation.network-section = root.section;
+        Navigation.network-tab = 0;
+    }
+}
+
+component NetworkSidebar inherits CompactSidebar {
+    VerticalLayout {
+        alignment: start;
+        vertical-stretch: 1;
+
+        NetworkRow {
+            section: 0;
+            icon: Icons.activity;
+            label: "Overview";
+        }
+        NetworkRow {
+            section: 1;
+            icon: Icons.diagram-3;
+            label: "Topology";
+        }
+
+        SidebarHeading {
+            text: "Physical interfaces";
+        }
+        NetworkRow {
+            section: 2;
+            icon: Icons.ethernet;
+            label: "Ethernet";
+        }
+        NetworkRow {
+            section: 3;
+            icon: Icons.wifi;
+            label: "Wi-Fi";
+        }
+        CompactRow {
+            icon: Icons.plus-lg;
+            label: "Add connection…";
+        }
+
+        SidebarHeading {
+            text: "Virtual networks";
+        }
+        for network[index] in Data.virtual-networks: NetworkRow {
+            section: 100 + index;
+            icon: Icons.router;
+            label: "\{network.name} (\{network.kind})";
+        }
+        CompactRow {
+            icon: Icons.plus-lg;
+            label: "New virtual network…";
+        }
+
+        SidebarHeading {
+            text: "Settings";
+        }
+        NetworkRow {
+            section: 4;
+            icon: Icons.arrow-left-right;
+            label: "Routing";
+        }
+        NetworkRow {
+            section: 5;
+            icon: Icons.hdd-network;
+            label: "Services";
+        }
+        NetworkRow {
+            section: 6;
+            icon: Icons.shield;
+            label: "Firewall";
+        }
+        NetworkRow {
+            section: 7;
+            icon: Icons.tools;
+            label: "Diagnostics";
+        }
+    }
+}
+
+/// The padded column under a page header.
+component Body inherits VerticalLayout {
+    vertical-stretch: 1;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 12px;
+    alignment: start;
+}
+
+component Overview inherits VerticalLayout {
+    PageHeader {
+        title: "Overview";
+        subtitle: "The host owns every interface; environments are routed through it.";
+
+        BevelButton {
+            icon: Icons.wifi;
+            label: "Wi-Fi networks";
+            clicked => {
+                Navigation.network-section = 3;
+            }
+        }
+        BevelButton {
+            icon: Icons.tools;
+            label: "Diagnostics";
+            clicked => {
+                Navigation.network-section = 7;
+            }
+        }
+    }
+
+    Body {
+        GroupBox {
+            title: "Connection";
+
+            ValueRow {
+                label: "Status";
+                value: Data.connection-status;
+            }
+            ValueRow {
+                label: "Internet";
+                value: Data.internet-status;
+            }
+        }
+        ListView {
+            height: 76px;
+            columns: [{ title: "Interface" }, { title: "Type", width: 120px }, { title: "Address", width: 160px }];
+            rows: Data.interfaces;
+        }
+        ListView {
+            height: 100px;
+            columns: [{ title: "Environment" }, { title: "Reaches the network", width: 220px }];
+            rows: Data.environment-routes;
+        }
+        InfoStrip {
+            text: "The host firewalls environments by default.";
+        }
+    }
+}
+
+component Swatch inherits HorizontalLayout {
+    in property <color> ground;
+    in property <string> label;
+
+    spacing: 4px;
+
+    VerticalLayout {
+        alignment: center;
+
+        Rectangle {
+            width: 10px;
+            height: 10px;
+            background: root.ground;
+        }
+    }
+    Text {
+        text: root.label;
+    }
+}
+
+component TopologyPage inherits VerticalLayout {
+    PageHeader {
+        title: "Topology";
+        subtitle: "How environments reach the network";
+
+        BevelButton {
+            icon: Icons.pencil;
+            label: "Edit connections";
+        }
+        BevelButton {
+            icon: Icons.arrow-clockwise;
+            label: "Refresh";
+        }
+    }
+
+    Body {
+        Sunken {
+            height: diagram.height + 6px;
+
+            diagram := Topology {
+                y: 0;
+                uplink: Data.topology-uplink;
+                environments: Data.topology-environments;
+                portables: Data.topology-portables;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+
+            Swatch {
+                ground: Theme.selection;
+                label: "Host";
+            }
+            Swatch {
+                ground: Theme.face;
+                label: "Environment";
+            }
+            Swatch {
+                ground: Theme.inactive-tab;
+                label: "Stopped";
+            }
+        }
+    }
+}
+
+component WifiPage inherits VerticalLayout {
+    in-out property <int> selected: 0;
+    property <string> name: root.selected >= 0 && root.selected < Data.wifi-networks.length ? Data.wifi-networks[root.selected].cells[0] : "";
+
+    PageHeader {
+        title: "Wi-Fi";
+        subtitle: Data.wifi-interface;
+
+        BevelButton {
+            icon: Icons.wifi-off;
+            label: "Turn off";
+        }
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Hidden network…";
+        }
+    }
+
+    Body {
+        ListView {
+            height: 148px;
+            columns: [{ title: "Network" }, { title: "Secured", width: 72px, marker: Icons.lock }, { title: "State", width: 96px }];
+            rows: Data.wifi-networks;
+            selected <=> root.selected;
+            row-clicked(index) => {
+                if Data.wifi-networks[index].cells[1] != "" && Data.wifi-networks[index].cells[2] == "" {
+                    Navigation.overlay = Overlay.wifi-password;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+
+            BevelButton {
+                icon: Icons.x-circle;
+                label: "Disconnect";
+            }
+            BevelButton {
+                icon: Icons.trash;
+                label: "Forget";
+            }
+            BevelButton {
+                icon: Icons.info-circle;
+                label: "Properties";
+            }
+        }
+        GroupBox {
+            title: root.name;
+
+            CheckBox {
+                label: "Connect automatically";
+                checked: true;
+            }
+            CheckBox {
+                label: "Metered: hold back updates";
+            }
+            ValueRow {
+                label: "Address";
+                value: "192.168.1.20";
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Signal";
+                value: "Strong, 5 GHz";
+                label-width: 72px;
+            }
+        }
+    }
+}
+
+component EthernetPage inherits VerticalLayout {
+    PageHeader {
+        title: "Ethernet";
+        subtitle: "[eth0] · Not connected";
+        commands: false;
+    }
+
+    Body {
+        GroupBox {
+            title: "Connection";
+
+            ValueRow {
+                label: "State";
+                value: "No cable";
+                label-width: 72px;
+            }
+            ValueRow {
+                label: "Address";
+                value: "Automatic (DHCP)";
+                label-width: 72px;
+            }
+        }
+    }
+}
+
+component VirtualNetworkPage inherits VerticalLayout {
+    in property <VirtualNetwork> network;
+    in-out property <int> kind: root.network.kind == "Private" ? 1 : root.network.kind == "Host-only" ? 2 : 0;
+
+    PageHeader {
+        title: root.network.name;
+        subtitle: "\{root.network.kind} · \{root.network.subnet}";
+
+        BevelButton {
+            icon: Icons.pencil;
+            label: "Rename";
+        }
+        BevelButton {
+            icon: Icons.trash;
+            label: "Delete";
+        }
+    }
+
+    PropertyTabs {
+        tabs: ["General", "IPv4", "IPv6", "DHCP", "DNS", "Firewall"];
+        current <=> Navigation.network-tab;
+    }
+
+    Body {
+        if Navigation.network-tab == 0: VerticalLayout {
+            spacing: 12px;
+
+            GroupBox {
+                title: "Kind";
+
+                RadioButton {
+                    label: "NAT: environments share the host's connection";
+                    checked: root.kind == 0;
+                    clicked => {
+                        root.kind = 0;
+                    }
+                }
+                RadioButton {
+                    label: "Private: environments only see each other";
+                    checked: root.kind == 1;
+                    clicked => {
+                        root.kind = 1;
+                    }
+                }
+                RadioButton {
+                    label: "Host-only: environments and the host, no internet";
+                    checked: root.kind == 2;
+                    clicked => {
+                        root.kind = 2;
+                    }
+                }
+            }
+            FormRow {
+                label: "Subnet";
+
+                Field {
+                    width: 162px;
+                    text: root.network.subnet;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            FormRow {
+                label: "Gateway";
+
+                Field {
+                    width: 162px;
+                    text: root.network.gateway;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            ListView {
+                height: 76px;
+                columns: [{ title: "Connected" }, { title: "Address", width: 120px }];
+                rows: root.network.connected;
+            }
+        }
+    }
+
+    SettingsFooter { }
+}
+
+/// A page not drawn in the design yet: only its header.
+component ListedPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+
+    PageHeader {
+        title: root.title;
+        subtitle: root.subtitle;
+        commands: false;
+    }
+
+    Body { }
+}
+
+component FirewallPage inherits VerticalLayout {
+    in-out property <int> selected: 0;
+
+    PageHeader {
+        title: "Firewall";
+        subtitle: "The host filters every environment's traffic";
+
+        BevelButton {
+            icon: Icons.plus-lg;
+            label: "Add rule";
+        }
+        BevelButton {
+            icon: Icons.pencil;
+            label: "Edit";
+        }
+    }
+
+    Body {
+        GroupBox {
+            title: "Defaults";
+
+            FormRow {
+                label: "Into environments";
+
+                Dropdown {
+                    width: 120px;
+                    options: ["Block", "Allow"];
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            FormRow {
+                label: "Between environments";
+
+                Dropdown {
+                    width: 120px;
+                    options: ["Block", "Allow"];
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            FormRow {
+                label: "Out of environments";
+
+                Dropdown {
+                    width: 120px;
+                    options: ["Block", "Allow"];
+                    current: 1;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        ListView {
+            height: 100px;
+            columns: [{ title: "Way", width: 48px }, { title: "Environment", width: 110px }, { title: "Traffic" }, { title: "Action", width: 64px }];
+            rows: Data.firewall-rules;
+            selected <=> root.selected;
+        }
+    }
+
+    SettingsFooter { }
+}
+
+component DiagnosticsPage inherits VerticalLayout {
+    PageHeader {
+        title: "Diagnostics";
+        subtitle: "Checks the path from environments to the internet";
+
+        BevelButton {
+            icon: Icons.arrow-clockwise;
+            label: "Run again";
+        }
+        BevelButton {
+            icon: Icons.terminal;
+            label: "Ping…";
+        }
+    }
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+
+        Sunken {
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                for check in Data.diagnostics: HorizontalLayout {
+                    spacing: 8px;
+
+                    Icon {
+                        source: check.passed ? Icons.check-circle : Icons.exclamation-triangle;
+                        colorize: check.passed ? Theme.usage : Theme.warning;
+                    }
+                    Text {
+                        text: check.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+
+        Sunken {
+            vertical-stretch: 1;
+            background: Theme.bar;
+
+            VerticalLayout {
+                padding: 8px;
+                alignment: start;
+
+                PixelText {
+                    text: Data.diagnostics-output;
+                    light: true;
+                    color: Theme.on-bar;
+                }
+            }
+        }
+    }
+}
+
+export component NetworkPage inherits HorizontalLayout {
+    property <int> section: Navigation.network-section;
+
+    NetworkSidebar { }
+
+    Rectangle {
+        width: 1px;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        if root.section == 0: Overview {
+            vertical-stretch: 1;
+        }
+        if root.section == 1: TopologyPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 2: EthernetPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 3: WifiPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 4: ListedPage {
+            vertical-stretch: 1;
+            title: "Routing";
+            subtitle: "Where the host sends each network's traffic";
+        }
+        if root.section == 5: ListedPage {
+            vertical-stretch: 1;
+            title: "Services";
+            subtitle: "What the host offers on its networks";
+        }
+        if root.section == 6: FirewallPage {
+            vertical-stretch: 1;
+        }
+        if root.section == 7: DiagnosticsPage {
+            vertical-stretch: 1;
+        }
+        if root.section >= 100 && root.section < 100 + Data.virtual-networks.length: VirtualNetworkPage {
+            vertical-stretch: 1;
+            network: Data.virtual-networks[root.section - 100];
+        }
+    }
+}

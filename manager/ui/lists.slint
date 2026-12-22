@@ -8,6 +8,8 @@ export struct ListColumn {
     width: length,
     /// Numbers align right.
     numeric: bool,
+    /// Drawn in place of any text in the column, for a yes-or-no column.
+    marker: image,
 }
 
 export struct ListRow {
@@ -39,7 +41,15 @@ component ListCell inherits Rectangle {
             colorize: root.ink;
             y: (parent.height - self.height) / 2;
         }
-        Text {
+        if root.column.marker.width > 0 && root.text != "": Icon {
+            source: root.column.marker;
+            colorize: root.ink;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.column.marker.width > 0: Rectangle {
+            horizontal-stretch: 1;
+        }
+        if root.column.marker.width == 0: Text {
             text: root.text;
             color: root.ink;
             vertical-alignment: center;
@@ -66,10 +76,12 @@ component ListHeader inherits Rectangle {
     }
 
     HorizontalLayout {
+        x: 0;
         padding-left: 8px;
-        padding-right: 8px;
+        // A narrow column gives up its right padding to the sort caret.
+        padding-right: root.sorted ? max(-4px, min(8px, root.width - 24px - title.preferred-width)) : 8px;
 
-        Text {
+        title := Text {
             text: root.column.title;
             vertical-alignment: center;
             horizontal-stretch: 1;

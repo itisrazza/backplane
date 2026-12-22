@@ -4,16 +4,18 @@ import { TopBar } from "top-bar.slint";
 import { EnvironmentsPage } from "environments.slint";
 import { MediaPage } from "media.slint";
 import { DevicesPage } from "devices.slint";
+import { NetworkPage } from "network.slint";
+import { WifiPasswordDialog } from "network-dialogs.slint";
 import { PairDeviceDialog } from "device-dialogs.slint";
 import { AttachDialog, CreateDiskDialog, AddShareDialog, FileConflictDialog, IncomingFilesDialog } from "media-dialogs.slint";
-import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device } from "data.slint";
+import { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check } from "data.slint";
 import { Navigation, Overlay, PageId, StatusItem } from "state.slint";
 import { ListRow } from "lists.slint";
 import { Scrim } from "dialog.slint";
 import { WifiFlyout, VolumeFlyout, BatteryFlyout, ClockFlyout, PowerFlyout } from "flyouts.slint";
 import { PowerMenu, TakeSnapshotDialog, DeleteEnvironmentDialog, NewEnvironmentWizard } from "environment-dialogs.slint";
 
-export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
+export { Data, Environment, WifiNetwork, Notification, MediaPlace, Transfer, Device, VirtualNetwork, TopologyNode, TopologyKind, Check, Navigation, Overlay, PageId, StatusItem, ListRow, Icons }
 
 /// Backplane's configuration UI. Laid out for 800×600 and stretches to fill
 /// larger screens.
@@ -60,7 +62,10 @@ export component Manager inherits Window {
         if Navigation.page == PageId.devices: DevicesPage {
             vertical-stretch: 1;
         }
-        if Navigation.page == PageId.network || Navigation.page == PageId.system: Rectangle {
+        if Navigation.page == PageId.network: NetworkPage {
+            vertical-stretch: 1;
+        }
+        if Navigation.page == PageId.system: Rectangle {
             vertical-stretch: 1;
         }
     }
@@ -163,6 +168,11 @@ export component Manager inherits Window {
         if Navigation.overlay == Overlay.pair-device: PairDeviceDialog {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+        }
+        if Navigation.overlay == Overlay.wifi-password: WifiPasswordDialog {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            network-name: "[Neighbour]";
         }
         if Navigation.overlay == Overlay.new-environment: NewEnvironmentWizard {
             x: (parent.width - self.width) / 2;

@@ -1,0 +1,103 @@
+import { Theme } from "theme.slint";
+import { TopologyNode, TopologyKind } from "data.slint";
+
+component Node inherits Rectangle {
+    in property <TopologyNode> node;
+    in property <length> center-x;
+
+    property <color> ink: root.node.kind == TopologyKind.host ? Theme.on-selection : Theme.ink;
+
+    x: root.center-x - self.width / 2;
+    width: max(120px, max(title.preferred-width, detail.preferred-width) + 40px);
+    height: 40px;
+    background: root.node.kind == TopologyKind.host ? Theme.selection : root.node.kind == TopologyKind.running ? Theme.face : root.node.kind == TopologyKind.stopped ? Theme.inactive-tab : Theme.page;
+    border-width: 1px;
+    border-color: Theme.ink;
+
+    title := Text {
+        y: 4px;
+        text: root.node.title;
+        color: root.ink;
+    }
+
+    detail := Text {
+        y: 21px;
+        text: root.node.detail;
+        font-size: 11px;
+        color: root.ink;
+    }
+}
+
+component Wire inherits Rectangle {
+    background: Theme.ink;
+}
+
+/// How environments reach the network: the chain from the internet down to
+/// the host, the environments on the host's network under it, and the
+/// portable environments under the one that routes them.
+export component Topology inherits Rectangle {
+    in property <[TopologyNode]> uplink;
+    in property <[TopologyNode]> environments;
+    in property <[TopologyNode]> portables;
+
+    property <length> center: self.width / 2;
+    property <length> bus-y: root.uplink.length * 70px - 10px;
+    property <length> row-y: root.bus-y + 30px;
+    property <length> margin: 90px;
+    property <length> step: root.environments.length > 1 ? (self.width - 2 * root.margin) / (root.environments.length - 1) : 0;
+    property <length> last-x: root.environments.length > 1 ? self.width - root.margin : root.center;
+
+    width: 527px;
+    height: root.row-y + 40px + (root.portables.length > 0 ? root.portables.length * 60px : 0);
+
+    for node[index] in root.uplink: Wire {
+        x: root.center - 1px;
+        y: index * 70px + 40px;
+        width: 2px;
+        height: index < root.uplink.length - 1 ? 30px : 20px;
+    }
+
+    if root.environments.length > 0: Wire {
+        x: (root.environments.length > 1 ? root.margin : root.center) - 1px;
+        y: root.bus-y - 1px;
+        width: root.last-x - self.x + 1px;
+        height: 2px;
+    }
+
+    for node[index] in root.environments: Wire {
+        x: (root.environments.length > 1 ? root.margin + index * root.step : root.center) - 1px;
+        y: root.bus-y;
+        width: 2px;
+        height: 30px;
+    }
+
+    for node[index] in root.portables: Rectangle {
+        y: root.row-y + 40px + index * 60px;
+        height: 20px;
+
+        for dash in 3: Wire {
+            x: root.last-x - 1px;
+            y: dash * 7px;
+            width: 2px;
+            height: 4px;
+        }
+    }
+
+    for node[index] in root.uplink: Node {
+        y: index * 70px;
+        node: node;
+        center-x: root.center;
+    }
+
+    for node[index] in root.environments: Node {
+        y: root.row-y;
+        node: node;
+        center-x: root.environments.length > 1 ? root.margin + index * root.step : root.center;
+    }
+
+    for node[index] in root.portables: Node {
+        y: root.row-y + 60px + index * 60px;
+        node: node;
+        center-x: root.last-x;
+    }
+}

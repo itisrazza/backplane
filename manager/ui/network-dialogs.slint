@@ -1,0 +1,57 @@
+import { Theme } from "theme.slint";
+import { Icons, LargeIcons } from "icons.slint";
+import { Field, CheckBox, FormRow } from "forms.slint";
+import { Dialog } from "dialog.slint";
+import { Navigation } from "state.slint";
+
+export component WifiPasswordDialog inherits Dialog {
+    in property <string> network-name;
+    in-out property <bool> show-password;
+
+    width: 420px;
+    title: "Connect to \{root.network-name}";
+    icon: Icons.wifi;
+    buttons: [{ label: "Cancel" }, { label: "Connect", default: true }];
+    button-clicked => {
+        Navigation.close-overlay();
+    }
+    close => {
+        Navigation.close-overlay();
+    }
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        Image {
+            width: 32px;
+            height: 32px;
+            source: LargeIcons.lock;
+        }
+        Text {
+            text: "This network needs a password (WPA2 Personal).";
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+    }
+
+    FormRow {
+        label: "Password";
+
+        Field {
+            horizontal-stretch: 1;
+            text: "correcthorse";
+            password: !root.show-password;
+        }
+    }
+
+    CheckBox {
+        label: "Show the password";
+        checked <=> root.show-password;
+    }
+
+    CheckBox {
+        label: "Connect automatically";
+        checked: true;
+    }
+}

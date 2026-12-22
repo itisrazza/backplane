@@ -21,6 +21,7 @@ LARGE = [
     "headphones",
     "info-circle",
     "keyboard",
+    "lock",
     "mouse",
     "question-circle",
     "speaker",

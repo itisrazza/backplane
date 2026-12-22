@@ -56,7 +56,10 @@ export global Navigation {
     /// for a Bluetooth device and 300 and up for a built-in one, by index.
     in-out property <int> devices-section: 100;
     in-out property <int> device-tab: 1;
+    /// 0 Overview, 1 Topology, 2 Ethernet, 3 Wi-Fi, 4 Routing, 5 Services,
+    /// 6 Firewall, 7 Diagnostics; 100 and up for a virtual network, by index.
     in-out property <int> network-section: 0;
+    in-out property <int> network-tab: 0;
     in-out property <int> system-section: 0;
     in-out property <int> activity-tab: 0;
 
