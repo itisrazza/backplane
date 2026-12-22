@@ -13,7 +13,7 @@ Every environment is one of two kinds.
 | USB devices | Gets them automatically | Gets only those you redirect to it |
 | Can start with Backplane | Yes, if it is the default environment | Yes, if set to start automatically |
 
-Choose **primary** for the system you use every day. Choose **portable** for one you visit now and then, or want running alongside.
+Choose **primary** for the system you use every day. Choose **portable** for one you visit now and then, or want running alongside. A portable environment can also work quietly in the background; see [Utility environments](#utility-environments).
 
 Because only one primary environment runs at a time, switching to another shuts down the first. The interrupt menu asks before it does so. **Start** in the manager does not, so save your work beforehand.
 
@@ -49,6 +49,20 @@ An environment's memory, disks and cards are set in the `vm.toml` file in its fo
 ## Adding another environment
 
 Follow [Step 2 of Getting started](03-getting-started.md#step-2-make-an-environment) again with a different folder name. Leave `backplane.toml` as it is unless the new one should be the default. Restart Backplane to see it in the list.
+
+## Utility environments
+
+Not every environment needs to be looked at. A portable one can run a small, up-to-date system, such as Linux, that does a job for the others:
+
+- **A VPN**, such as Tailscale, to reach computers at home or at work.
+- **A proxy**, which older programs connect through to reach services on the internet that they could not reach safely, or at all, by themselves.
+- **A tunnel**, such as SSH, which carries an old program's unprotected connection across the internet in a protected one.
+
+The modern system does the talking to the outside world, and gets security updates. The old one only has to talk to its neighbour.
+
+Set `autostart = true` in its `vm.toml` to have it start with Backplane. [Sharing a proxy or VPN](09-networking.md#sharing-a-proxy-or-vpn) explains how to connect the others to it.
+
+> **Note:** The computer turns itself off only when nothing is running. With a utility environment in the background, shutting down Windows shows you that environment instead. Turn everything off from the manager, as in [Turning the computer off](04-everyday-use.md#turning-the-computer-off).
 
 ## Backing up
 

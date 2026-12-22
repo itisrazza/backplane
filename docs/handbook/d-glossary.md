@@ -11,6 +11,8 @@
 | **Manager** | Backplane's control panel, opened by choosing **Settings** in the interrupt menu. |
 | **Portable environment** | An environment that can run beside others and gets only the USB devices you redirect to it. |
 | **Primary environment** | An environment treated as the computer's main system. One runs at a time, and it gets USB devices automatically. |
+| **Proxy** | A program that makes connections on behalf of others |
 | **QEMU** | The free software Backplane uses to provide virtual computers. |
 | **Redirect** | To send a USB device to an environment of your choice. |
+| **Utility environment** | A portable environment that does a job for the others in the background, such as running a proxy |
 | **Virtual disk** | A file that an environment sees as a hard disk. |

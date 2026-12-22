@@ -68,7 +68,13 @@ It may have been redirected to another environment. Unplug it and plug it in aga
 
 ### Web pages will not open, but the network works
 
-Many websites no longer accept the kind of secure connection an old browser makes. Nothing is broken. Try a newer browser that still supports your operating system, or use another computer.
+Many websites no longer accept the kind of secure connection an old browser makes. Nothing is broken. Try a newer browser that still supports your operating system, or use another computer. Some proxies can also make the secure connection on the old browser's behalf; see [Utility environments](07-environments.md#utility-environments).
+
+### A program cannot reach the proxy
+
+- Check in the manager that the environment running the proxy is started.
+- Check that the program uses the address `10.0.2.2`, not `localhost`.
+- Check that the proxy accepts connections from outside its own system, and that no firewall there blocks its port.
 
 ## Getting help
 
