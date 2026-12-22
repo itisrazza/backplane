@@ -27,7 +27,7 @@ The title is the name of the environment on screen.
 | Item | What it does |
 |---|---|
 | **Resume** | Closes the menu and takes you back |
-| **Shut down** | Asks the environment to shut down, as if you had pressed its own power button |
+| **Shut down** | Asks the environment to shut down, as if you had pressed its own power button. For your primary environment, this normally [turns the computer off](04-everyday-use.md#turning-the-computer-off) too |
 | **Power options…** | Offers **Power off** and **Reboot**, for an environment that has stopped responding |
 | **Switch to…** | Shows another environment, starting it if necessary. It appears when there is another to switch to |
 | Network, volume and battery | Shows how the computer is doing. See below |

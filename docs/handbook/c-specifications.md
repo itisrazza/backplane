@@ -34,3 +34,4 @@ What Windows sees, with the settings in [Getting started](03-getting-started.md)
 - An environment larger than the screen is cut off rather than scaled down.
 - The battery, screen brightness and wireless networks are not visible from inside an environment.
 - No automatic updates.
+- Background environments do not yet close with the primary one.

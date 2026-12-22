@@ -17,6 +17,19 @@ Choose **primary** for the system you use every day. Choose **portable** for one
 
 Because only one primary environment runs at a time, switching to another shuts down the first. The interrupt menu asks before it does so. **Start** in the manager does not, so save your work beforehand.
 
+## Blocking and non-blocking
+
+When your primary environment shuts down, the computer normally turns off with it. Each portable environment has a say in that:
+
+- A **blocking** environment holds the computer open until you shut it down yourself. Backplane never closes one because the primary environment has. Every portable environment is blocking unless you say otherwise.
+- A **non-blocking** environment works in the background, and Backplane closes it for you. If a blocking environment is still open, the non-blocking ones stay up too, in case it is using one of them. They close after the last blocking one.
+
+Make an environment non-blocking only if it never holds unsaved work. If it has not shut down two minutes after being asked, Backplane powers it off.
+
+You can turn all this off, which helps when the primary environment is giving trouble. Everything else then keeps running when it shuts down, and the manager opens.
+
+> **Note:** This is not finished, and this version treats every environment as blocking. [Shutdown settings](a-settings.md#shutdown-settings) has the settings to come.
+
 ## Starting and showing
 
 In the manager, on the **Environments** page:
@@ -63,7 +76,9 @@ The modern system does the talking to the outside world, and gets security updat
 
 Set `autostart = true` in its `vm.toml` to have it start with Backplane. [Sharing a proxy or VPN](09-networking.md#sharing-a-proxy-or-vpn) explains how to connect the others to it, and [Using a modern web browser](09-networking.md#using-a-modern-web-browser) covers the browser.
 
-> **Note:** The computer turns itself off only when nothing is running. With a utility environment in the background, shutting down Windows shows you that environment instead. Turn everything off from the manager, as in [Turning the computer off](04-everyday-use.md#turning-the-computer-off).
+A utility environment should be [non-blocking](#blocking-and-non-blocking), so that it closes when you have finished with the computer.
+
+> **Note:** Non-blocking environments are not finished. In this version, shutting down Windows shows you the utility environment instead of turning the computer off. See [Turning off everything at once](04-everyday-use.md#turning-off-everything-at-once).
 
 ## Backing up
 

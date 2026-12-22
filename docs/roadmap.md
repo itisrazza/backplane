@@ -50,8 +50,8 @@ Today the host powers off only once every VM has shut down, so a portable VM run
 - If the default primary VM fails to start, the host boots into the management VM, with the error message showing.
 - `vm` needs to report how its guest ended, or why it did not start. QEMU's QMP `SHUTDOWN` event gives a reason, but `backplane-qmp` skips events for now.
 - Goal for [guest services](guest-platform.md#guest-services): tell the host in advance that a shutdown is expected. Until then, `backplaned` cannot see a shutdown requested inside the guest, such as from XP's Start menu, before the guest exits, so non-blocking VMs set to shut down on request are asked at exit instead.
-- Bug to fix along the way: a VM that fails to start looks the same as one that shut down. If it was the only one, a host with `--power-off-when-idle` powers off, and does so again at every boot.
-- Update the [handbook](handbook/04-everyday-use.md#turning-the-computer-off) and its settings reference to match.
+- Bug to fix along the way: a VM whose QEMU fails as it starts can look the same as one that shut down. If `backplaned` connects to `vm` before QEMU fails, and no other VM is running, a host with `--power-off-when-idle` powers off, and may do so again at the next boot. Otherwise the host stays at the splash, with the error only in the log.
+- The [handbook](handbook/04-everyday-use.md#turning-the-computer-off) already describes this, with notes where it is not finished, and [names the settings](handbook/a-settings.md#shutdown-settings). Remove those notes once it is built.
 
 ### 4. Management VM
 

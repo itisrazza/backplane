@@ -11,6 +11,18 @@ Find what is happening below, and try the suggestions in order.
 - **Its settings may have a mistake in them.** Backplane cannot start if `backplane.toml` has an error, or if the default environment's `vm.toml` does. Compare both files with the [Settings reference](a-settings.md).
 - **Virtualisation may be turned off** in the computer's BIOS or UEFI setup.
 
+### The manager opens instead of my environment
+
+The default environment could not start, and the manager shows an error message saying why. Correct the problem, then start the environment from the **Environments** page.
+
+> **Note:** This is not finished. In this version, an environment that cannot start leaves you at the splash screen, or turns the computer off if nothing else is running.
+
+### The computer turns off as soon as it starts
+
+The default environment may have failed to start, with nothing else running. Check that the files named in its `vm.toml` are where it says, starting with its virtual disk.
+
+If the computer turns off too soon for you to do anything, you need to reach its files another way, such as over the network if you have set that up.
+
 ### An environment is missing from the list
 
 Check that its folder is inside `vm`, that the folder has a file named exactly `vm.toml`, and that the file has no mistakes. Then restart Backplane.
@@ -18,6 +30,12 @@ Check that its folder is inside `vm`, that the folder has a file named exactly `
 ### Windows Setup starts again every time
 
 The installation disc is still in the drive. Delete the `extra_args` line from `vm.toml`, as in [Step 4 of Getting started](03-getting-started.md#step-4-finish-up).
+
+## Shutting down
+
+### The computer does not turn off when I shut down Windows
+
+Another environment is still open. Backplane shows it, or opens the manager if there are several. Shut each one down, or [turn off everything at once](04-everyday-use.md#turning-off-everything-at-once).
 
 ## While you are working
 

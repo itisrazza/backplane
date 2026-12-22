@@ -6,14 +6,27 @@ Press the power button. You will see the Backplane splash screen while your **de
 
 ## Turning the computer off
 
-Shut down from inside the environment, just as you always have. In Windows XP, choose **Start**, then **Turn Off Computer**, then **Turn Off**. If nothing else is running, the computer turns off too.
+Shut down from inside the environment, just as you always have. In Windows XP, choose **Start**, then **Turn Off Computer**, then **Turn Off**. When your primary environment has shut down, Backplane closes anything working in the background and turns the computer off.
 
-If something else is running, Backplane shows that instead. This includes the manager, which keeps running once you have opened it. To turn off everything at once:
+If you still have work open in another environment, Backplane does not close it. What you see next depends on how many there are:
+
+| Still open | What happens |
+|---|---|
+| One environment | Backplane shows it |
+| Several | Backplane opens the manager, so you can visit each one |
+
+Shut those down too, and the computer turns off after the last one. You choose which environments hold the computer open; see [Blocking and non-blocking](07-environments.md#blocking-and-non-blocking).
+
+If your primary environment crashes, or you stop it with **Power off**, the computer stays on and the manager opens, so that you can start it again.
+
+> **Note:** This is not finished. In this version, the computer turns off only when *nothing* is running, whichever environment you shut down, and even if it crashed. If anything else is running, Backplane shows that instead. This includes the manager, which keeps running once you have opened it.
+
+### Turning off everything at once
 
 1. Press the power button to open the interrupt menu, and choose **Settings**. The manager opens.
 2. Press the power button again, and choose **Shut down**.
 
-Backplane shuts every environment down properly, then turns the computer off.
+Backplane asks every environment to shut down, then turns the computer off when they have.
 
 > **Note:** On a computer set up for development, Backplane may be told to leave the computer running after the last environment shuts down.
 
