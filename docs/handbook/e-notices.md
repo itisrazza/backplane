@@ -8,6 +8,6 @@ The source code and the full licence texts are at <https://github.com/itisrazza/
 
 Backplane comes with **no warranty**, to the extent the law allows. See the licence for details.
 
-Backplane does not include any Microsoft software. You need your own licence for each operating system you run in it.
+Backplane does not come with Windows, or any other operating system to run in it. You need your own licence for each one that requires it.
 
 Microsoft and Windows are trademarks of the Microsoft group of companies. Intel is a trademark of Intel Corporation. AMD is a trademark of Advanced Micro Devices, Inc. Sound Blaster is a trademark of Creative Technology Ltd. Linux is the registered trademark of Linus Torvalds. NixOS, QEMU and Realtek, and other names used in this handbook, belong to their respective owners, who have no connection with Backplane.
