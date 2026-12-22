@@ -21,7 +21,7 @@
 
 ### 3. backplaned and vm
 
-- `vm` launches and parents QEMU; systemd units keep the services running for now.
+- `vm` launches and parents QEMU; systemd units keep the services running.
 - `backplaned` owns configuration and the VM class rules.
 - One primary VM plus portable VMs running at once, switchable from the interrupt menu.
 - USB pass-through policy for the primary VM, and redirecting a device to a portable VM by hand.
@@ -56,10 +56,14 @@
 - Network shim driver for XP.
 - Graphics acceleration.
 - Windows 7 guests.
-- Host image on Alpine or Debian, with `supervisord` possibly as PID 1.
+- Published NixOS host image, with updates.
+  - Works on most hardware as shipped, with the stock kernel and redistributable firmware. A larger image is an acceptable cost.
+  - Owners can add packages, drivers and firmware for more exotic hardware, without risking a machine that no longer boots.
+  - Secure Boot support is not a goal.
 
 ## Open questions
 
+- **Host updates and added packages:** how updates are delivered, and how an owner's additions carry across them.
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?

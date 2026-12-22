@@ -27,7 +27,6 @@ Other than an extra splash screen at boot, using Windows XP on Backplane should 
 | Interrupt menu | The host-drawn menu that opens when the power button is pressed |
 | `backplaned` | Main host service: configuration, VM class rules, device policy |
 | `displayd` | Host compositor: display, input, interrupt menu |
-| `supervisord` | Host process manager |
 | `vm` | Parent process of one QEMU instance |
 
 See [architecture](architecture.md) for how these fit together.

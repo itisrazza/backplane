@@ -5,16 +5,14 @@
 The host services live in `host/`.
 
 ```
-supervisord ─── starts and restarts host services
+systemd ─────── starts and restarts host services
   ├── displayd ─── KMS, libinput, splash, interrupt menu
   ├── backplaned ─ VM definitions, VM class rules, device policy, control API
   └── vm ───────── one per running VM, parent of its QEMU instance
         └── QEMU
 ```
 
-### supervisord
-
-The process manager. It starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail. On the final host OS it may run as PID 1 in place of the distribution's init. Until the host moves off NixOS, systemd units run the services instead.
+The host OS is NixOS. Its systemd starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail.
 
 ### backplaned
 
@@ -60,15 +58,15 @@ The [management VM](management-vm.md) is part of Backplane itself. It is the onl
 
 ## Failure isolation
 
-- If `displayd` crashes, VMs keep running. `supervisord` restarts it and it reattaches to each VM's D-Bus display.
+- If `displayd` crashes, VMs keep running. systemd restarts it and it reattaches to each VM's D-Bus display.
 - If `backplaned` crashes, VMs keep running under their `vm` processes. `backplaned` reconnects to them when it restarts, and shows the primary VM.
 - `displayd` handles pixels and input events, and nothing else. Policy lives in one place, `backplaned`.
 
 ## Boot sequence
 
 1. Firmware loads the host kernel, booting quietly with no console output.
-2. `supervisord` starts `displayd`, which takes KMS and draws the splash.
-3. `supervisord` starts `backplaned`, which starts the default primary VM and the autostart portable VMs.
+2. systemd starts `displayd`, which takes KMS and draws the splash.
+3. systemd starts `backplaned`, which starts the default primary VM and the autostart portable VMs.
 4. `displayd` keeps the splash up until the guest produces its first frame, then cuts over.
 
 From this point the only visible difference from native hardware is the splash in step 2.

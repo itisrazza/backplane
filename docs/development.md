@@ -12,7 +12,6 @@
 | `host/lib/backplane-qmp/` | QMP client for talking to QEMU |
 | `host/lib/backplane-service/` | Plumbing shared by the host services: signals, sockets, error reporting |
 | `host/protocol/` | Messages between the host services |
-| `host/supervisord/` | Process manager |
 | `host/vm/` | QEMU parent process |
 | `manager/` | The management VM's UI program |
 | `guest/linux/agent/` | Reference guest services agent for Linux guests |
@@ -27,7 +26,7 @@ See [architecture](architecture.md) for what each host service does.
 
 ## Machine
 
-Development happens on the target laptop, running NixOS. Once the shape of the host is settled, the host image moves to Alpine or Debian for wider driver support.
+Development happens on the target laptop, running NixOS. The published host image will be NixOS too; see the [roadmap](roadmap.md#6-beyond).
 
 ## Environment
 
