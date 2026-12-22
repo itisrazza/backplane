@@ -1,0 +1,52 @@
+name: Management VM image
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/manager-image.yml
+      - os/bp-manager/**
+      - host/**
+      - manager/**
+      - Cargo.toml
+      - Cargo.lock
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # cache-nix-action purges superseded caches.
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      # Keyed on the kernel's inputs, so a UI change reuses the built kernel.
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: bp-manager-${{ hashFiles('os/bp-manager/**') }}
+          restore-prefixes-first-match: bp-manager-
+          gc-max-store-size-linux: 4G
+          purge: true
+          purge-prefixes: bp-manager-
+          purge-created: 0
+          purge-primary-key: never
+
+      - name: Build
+        run: nix build ./os/bp-manager --print-build-logs -o target/bp-manager
+
+      - name: Report the image's size
+        run: du -hL target/bp-manager/* >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Check and test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # cache-nix-action purges superseded caches.
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-dev-${{ hashFiles('os/nix-dev/flake.*') }}
+          restore-prefixes-first-match: nix-dev-
+          gc-max-store-size-linux: 4G
+          purge: true
+          purge-prefixes: nix-dev-
+          purge-created: 0
+          purge-primary-key: never
+
+      - name: Restore Cargo's cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('os/nix-dev/flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-
+
+      - name: Check formatting and lints
+        run: nix develop ./os/nix-dev --command just check
+
+      - name: Test
+        run: nix develop ./os/nix-dev --command cargo test --workspace
+
+  reuse:
+    name: REUSE
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: fsfe/reuse-action@v6
