@@ -10,7 +10,7 @@ use std::{
 };
 
 use backplane_config::{
-    AudioModel, Disk, DiskInterface, Display, Kernel, Machine, NicModel, Rtc, Vm,
+    AudioModel, Disk, DiskInterface, Display, GuestServices, Kernel, Machine, NicModel, Rtc, Vm,
 };
 use backplane_protocol::control::{Reply, Update, environments};
 use backplane_service::display_chain;
@@ -102,6 +102,7 @@ impl State {
                 .map(|audio| audio_model(audio.model)),
             kernel: definition.kernel.as_ref().map(kernel),
             autostart: definition.autostart,
+            guest_services: guest_services(definition.guest_link()),
             extra_args: definition.extra_args.clone(),
             started: run.started,
             stopped: run.stopped,
@@ -155,6 +156,14 @@ fn audio_model(model: AudioModel) -> environments::AudioModel {
     match model {
         AudioModel::Sb16 => environments::AudioModel::Sb16,
         AudioModel::Ac97 => environments::AudioModel::Ac97,
+    }
+}
+
+fn guest_services(link: GuestServices) -> Option<environments::GuestServices> {
+    match link {
+        GuestServices::None => None,
+        GuestServices::Vsock => Some(environments::GuestServices::Vsock),
+        GuestServices::Serial => Some(environments::GuestServices::Serial),
     }
 }
 

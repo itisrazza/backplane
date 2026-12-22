@@ -9,7 +9,7 @@ use std::{
     process::ExitCode,
 };
 
-use backplane_config::{Class, Settings, Vm};
+use backplane_config::{Class, GuestServices, Settings, Vm};
 use backplane_protocol as protocol;
 use backplane_service::display_chain;
 use clap::Parser;
@@ -58,7 +58,7 @@ enum Error {
     },
     #[error("failed to set up signal handling")]
     Signals(#[source] io::Error),
-    #[error("failed to listen on vsock port {port} for the management VM")]
+    #[error("failed to listen on vsock port {port}")]
     Vsock {
         port: u32,
         #[source]
@@ -118,17 +118,23 @@ fn listen(runtime: &Path) -> Result<Sockets, Error> {
     let displays = protocol::backplaned_socket(runtime);
     let controls = protocol::control_socket(runtime);
     let port = protocol::vsock::CONTROL_PORT;
+    let guest_port = protocol::vsock::GUEST_PORT;
     let sockets = Sockets {
         signals: backplane_service::signal_pipe().map_err(Error::Signals)?,
         displays: backplane_service::listen(&displays)?,
         controls: backplane_service::listen(&controls)?,
         managers: protocol::vsock::listen_on(port)
             .map_err(|source| Error::Vsock { port, source })?,
+        guests: protocol::vsock::listen_on(guest_port).map_err(|source| Error::Vsock {
+            port: guest_port,
+            source,
+        })?,
     };
     info!(
         displays = %displays.display(),
         controls = %controls.display(),
         vsock_port = port,
+        guest_port,
         "listening"
     );
     Ok(sockets)
@@ -147,6 +153,18 @@ fn load_vms(home: &Path) -> Result<Vec<Vm>, Error> {
         })
         .collect();
     vms.iter()
+        .filter(|vm| {
+            vm.definition.guest_services != GuestServices::None
+                && vm.definition.class != Class::Primary
+        })
+        .for_each(|vm| {
+            warn!(
+                id = vm.id,
+                class = ?vm.definition.class,
+                "only primary VMs have guest services; ignoring guest_services"
+            );
+        });
+    vms.iter()
         .filter(|vm| vm.definition.autostart && vm.definition.class != Class::Portable)
         .for_each(|vm| {
             warn!(
@@ -155,7 +173,7 @@ fn load_vms(home: &Path) -> Result<Vec<Vm>, Error> {
                 "only portable VMs autostart; ignoring autostart"
             );
         });
-    Ok(vms)
+    Ok(state::leave_out_cid_clashes(vms))
 }
 
 /// Reconnects to the VMs whose `vm` processes are already running.

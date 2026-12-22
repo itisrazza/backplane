@@ -218,15 +218,21 @@ fn vm_table(vms: &[VmStatus]) -> String {
                 (false, true) => "stopped, default",
                 (false, false) => "stopped",
             };
+            let guest = match &vm.guest {
+                Some(guest) if guest.responsive => "responsive",
+                Some(_) => "not responding",
+                None => "-",
+            };
             vec![
                 vm.id.clone(),
                 format!("{:?}", vm.class).to_lowercase(),
                 state.to_owned(),
+                guest.to_owned(),
                 vm.name.clone(),
             ]
         })
         .collect();
-    table(&["ID", "CLASS", "STATE", "NAME"], &rows)
+    table(&["ID", "CLASS", "STATE", "GUEST", "NAME"], &rows)
 }
 
 fn usb_table(devices: &[UsbEntry]) -> String {

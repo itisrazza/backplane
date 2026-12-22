@@ -103,6 +103,12 @@ fn environments() -> Vec<Environment> {
         display: "Cirrus Logic GD5446".into(),
         network: "RTL8139".into(),
         audio: "Sound Blaster 16".into(),
+        integration: if running {
+            "Backplane Agent 0.1.0 on Windows XP, responsive"
+        } else {
+            "Guest services over COM2"
+        }
+        .into(),
         clock: "Local time".into(),
         stopped: "[date], shut down by the guest".into(),
         ran_for: "[duration]".into(),

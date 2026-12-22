@@ -103,6 +103,20 @@ pub struct VmStatus {
     /// The VM that starts when the machine does.
     pub default: bool,
     pub details: environments::Details,
+    /// The agent inside the guest, while it is connected.
+    pub guest: Option<GuestStatus>,
+}
+
+/// The agent inside a guest, connected through
+/// [guest services](crate::guest).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GuestStatus {
+    /// Its name and version, such as `Backplane Agent 0.1.0`.
+    pub agent: String,
+    /// The guest's operating system, such as `Linux 6.18.1`.
+    pub os: String,
+    /// Whether it answered its last heartbeat in time.
+    pub responsive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
