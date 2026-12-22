@@ -2,7 +2,7 @@
 
 Backplane's website: the home page, downloads, and the web edition of the [user handbook](../docs/handbook/README.md).
 
-`just website` builds it into `target/website`. It needs Python 3 and the [tools for the handbook's PDF](../docs/handbook/README.md#building-the-pdf), and fails if a link between pages is broken. To look at it:
+`just website` builds it into `target/website`. It needs Python 3, `pdftocairo` from Poppler, and the [tools for the handbook's PDF](../docs/handbook/README.md#building-the-pdf), and fails if a link between pages is broken. To look at it:
 
 ```bash
 python3 -m http.server 8321 --bind 127.0.0.1 --directory target/website

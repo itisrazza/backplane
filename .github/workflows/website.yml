@@ -39,10 +39,10 @@ jobs:
           gh release download "$PANDOC_VERSION" --repo jgm/pandoc --pattern '*-amd64.deb' --dir "$RUNNER_TEMP"
           sudo apt-get install -y "$RUNNER_TEMP"/pandoc-*-amd64.deb
 
-      - name: Install just and TeX Live
+      - name: Install just, Poppler and TeX Live
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends just latexmk lmodern \
+          sudo apt-get install -y --no-install-recommends just latexmk lmodern poppler-utils \
             texlive-latex-extra texlive-fonts-recommended texlive-lang-english
 
       - name: Build

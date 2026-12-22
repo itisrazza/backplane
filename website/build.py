@@ -146,6 +146,10 @@ def main() -> None:
     for font in FONTS:
         shutil.copyfile(REPO / f"manager/fonts/{font}.ttf", OUTPUT / f"fonts/{font}.ttf")
     shutil.copyfile(REPO / "manager/images/logo.png", OUTPUT / "images/logo.png")
+    subprocess.run(
+        ["pdftocairo", "-svg", "-f", "1", "-l", "1", PDF, OUTPUT / "images/handbook-cover.svg"],
+        check=True,
+    )
     shutil.copyfile(SITE / "style.css", OUTPUT / "style.css")
     shutil.copyfile(PDF, OUTPUT / PDF.name)
 
