@@ -1,5 +1,6 @@
 //! virtio-vsock stream sockets, which carry the control API between the
-//! management VM and `backplaned`. rustix knows the address family but has no
+//! management VM and `backplaned`, and guest services between guests and
+//! `backplaned`. rustix knows the address family but has no
 //! address type for it, so this module supplies one.
 
 use std::{io, mem, os::fd::OwnedFd, ptr, slice};
@@ -19,6 +20,33 @@ pub const MANAGER_CID: u32 = 3;
 
 /// The port `backplaned` serves the control API on.
 pub const CONTROL_PORT: u32 = 7300;
+
+/// The port `backplaned` accepts [guest services](crate::guest) links on.
+pub const GUEST_PORT: u32 = 7301;
+
+/// Guests' addresses start here, well clear of the reserved ones and of
+/// [`MANAGER_CID`].
+const GUEST_CID_BASE: u32 = 1 << 16;
+
+/// How many addresses guests are spread over.
+const GUEST_CID_SPAN: u32 = 1 << 24;
+
+/// The address of the guest VM `id`, the same every time it runs. `vm` gives
+/// it to the guest, and `backplaned` knows the guest by it. Two VMs can land
+/// on the same address, which `backplaned` checks for when it loads them.
+#[must_use]
+pub fn guest_cid(id: &str) -> u32 {
+    GUEST_CID_BASE + fnv1a(id.as_bytes()) % GUEST_CID_SPAN
+}
+
+/// The 32-bit FNV-1a hash.
+fn fnv1a(bytes: &[u8]) -> u32 {
+    const OFFSET_BASIS: u32 = 0x811c_9dc5;
+    const PRIME: u32 = 0x0100_0193;
+    bytes.iter().fold(OFFSET_BASIS, |hash, &byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(PRIME)
+    })
+}
 
 /// Binds to every address the machine has.
 const ANY_CID: u32 = u32::MAX;
@@ -148,7 +176,7 @@ pub fn connect_to(cid: u32, port: u32) -> io::Result<OwnedFd> {
 mod tests {
     use rustix::net::addr::SocketAddrArg;
 
-    use super::Address;
+    use super::{Address, GUEST_CID_BASE, GUEST_CID_SPAN, MANAGER_CID, fnv1a, guest_cid};
 
     #[test]
     fn address_round_trips_through_the_kernel_form() {
@@ -165,6 +193,38 @@ mod tests {
         ];
         for address in cases {
             assert_eq!(Address::from_any(&address.as_any()), Some(address));
+        }
+    }
+
+    #[test]
+    fn fnv1a_matches_the_reference_values() {
+        let cases: [(&[u8], u32); 3] = [
+            (b"", 0x811c_9dc5),
+            (b"a", 0xe40c_292c),
+            (b"foobar", 0xbf9c_f968),
+        ];
+        for (bytes, expected) in cases {
+            assert_eq!(fnv1a(bytes), expected, "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn guest_cids_are_stable_and_clear_of_the_management_vm() {
+        let cases = [
+            ("", GUEST_CID_BASE + 0x811c_9dc5 % GUEST_CID_SPAN),
+            ("a", GUEST_CID_BASE + 0xe40c_292c % GUEST_CID_SPAN),
+            ("foobar", GUEST_CID_BASE + 0xbf9c_f968 % GUEST_CID_SPAN),
+        ];
+        for (id, expected) in cases {
+            assert_eq!(guest_cid(id), expected, "{id:?}");
+        }
+        for id in ["xp", "win2k", "linux", "manager", "a-very-long-vm-name"] {
+            let cid = guest_cid(id);
+            assert_eq!(cid, guest_cid(id), "{id}");
+            assert!(
+                cid >= GUEST_CID_BASE && cid != MANAGER_CID && cid < u32::MAX - 1,
+                "{id}"
+            );
         }
     }
 }

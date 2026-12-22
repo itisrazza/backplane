@@ -1,9 +1,11 @@
-//! Messages between Backplane's host services and the management VM, and the
-//! framing that carries them over Unix and vsock sockets.
+//! Messages between Backplane's host services, the management VM and the
+//! guests' agents, and the framing that carries them over Unix, vsock and
+//! serial links.
 
 mod connection;
 pub mod control;
 pub mod display;
+pub mod guest;
 pub mod vm;
 pub mod vsock;
 
@@ -24,6 +26,14 @@ pub fn runtime_dir() -> Option<PathBuf> {
 #[must_use]
 pub fn vm_socket(runtime_dir: &Path, id: &str) -> PathBuf {
     runtime_dir.join("vm").join(format!("{id}.sock"))
+}
+
+/// The socket QEMU serves the guest's [guest services](guest) serial port on,
+/// for the VM `id`, inside `runtime_dir`. It sits beside the VM's control
+/// socket, as its QMP socket does.
+#[must_use]
+pub fn guest_socket(runtime_dir: &Path, id: &str) -> PathBuf {
+    vm_socket(runtime_dir, id).with_extension("guest")
 }
 
 /// The socket `backplaned` serves the control API on for `backplanectl`,
