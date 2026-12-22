@@ -89,14 +89,6 @@ pub fn show_sample(manager: &Manager) {
     ]));
 }
 
-/// Removes every environment, as on a new machine.
-pub fn clear_environments(manager: &Manager) {
-    let data = manager.global::<Data>();
-    data.set_environments(model(Vec::new()));
-    data.set_has_primary(false);
-    data.set_has_portable(false);
-}
-
 fn environments() -> Vec<Environment> {
     let legacy_pc = "Backplane Legacy PC (pc-i1440fx-10.0)";
     let environment = |name: &str, status: &str, portable: bool, running: bool| Environment {

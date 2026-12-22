@@ -141,14 +141,14 @@ export component EnvironmentPickerDialog inherits SharedDialog {
 
 export component ErrorDialog inherits SharedDialog {
     width: 460px;
-    title: "Could not start Windows 2000";
+    title: Data.error-title;
     icon: Icons.x-circle;
     buttons: [{ label: "Close", default: true }];
 
     AlertBody {
         kind: AlertKind.error;
-        title: "Windows 2000 did not start";
-        text: "QEMU stopped as it started. Nothing else was changed.";
+        title: Data.error-heading;
+        text: Data.error-text;
     }
 
     Sunken {

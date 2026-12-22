@@ -183,7 +183,7 @@ pub fn show(manager: &Manager, name: &str) -> Result<(), String> {
             navigation.set_environment_tab(tab);
             navigation.set_hardware_category(category);
         }
-        Place::NoEnvironments => backplane_manager::clear_environments(manager),
+        Place::NoEnvironments => backplane_manager::clear_live(manager),
         Place::Media(section) => {
             navigation.set_page(PageId::Media);
             navigation.set_media_section(section);

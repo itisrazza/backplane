@@ -133,12 +133,12 @@ fn run(args: &Args) -> Result<(), Error> {
     match (&request, reply(&mut connection)?) {
         (Request::ListVms, Reply::Vms { vms }) => print!("{}", vm_table(&vms)),
         (Request::ListUsb, Reply::Usb { devices }) => print!("{}", usb_table(&devices)),
-        (Request::ListVms | Request::ListUsb, reply)
-        | (_, reply @ (Reply::Vms { .. } | Reply::Usb { .. })) => {
+        (Request::ListVms | Request::ListUsb, reply) => {
             return Err(Error::UnexpectedReply { reply });
         }
         (_, Reply::Done) => {}
         (_, Reply::Failed { reason }) => return Err(Error::Refused { reason }),
+        (_, reply) => return Err(Error::UnexpectedReply { reply }),
     }
     Ok(())
 }
@@ -193,6 +193,10 @@ fn watch(connection: &mut Connection) -> Result<(), Error> {
                 message: Message::Update(Update::Usb { devices }),
                 ..
             }) => print!("{}", usb_table(&devices)),
+            Ok(Received {
+                message: Message::Update(update),
+                ..
+            }) => println!("{update:#?}"),
             Ok(Received {
                 message: Message::Reply(reply),
                 ..

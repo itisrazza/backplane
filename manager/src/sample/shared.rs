@@ -26,6 +26,9 @@ pub fn show(data: &Data, icons: &Icons) {
         ),
         (icons.get_display(), 0, &["Proxy VM", "Portable · Running"]),
     ]));
+    data.set_error_title("Could not start Windows 2000".into());
+    data.set_error_heading("Windows 2000 did not start".into());
+    data.set_error_text("QEMU stopped as it started. Nothing else was changed.".into());
     data.set_error_details(
         "qemu-system-i386: -drive file=win2k.qcow2:\n  Could not open 'win2k.qcow2':\n  Permission denied"
             .into(),

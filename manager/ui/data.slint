@@ -244,6 +244,11 @@ export global Data {
     in-out property <[ListRow]> files;
     /// Environments to choose from: name, class and state.
     in-out property <[ListRow]> environment-choices;
+    /// The error dialogue: its title, the alert's heading and text, and the
+    /// details beneath.
+    in-out property <string> error-title;
+    in-out property <string> error-heading;
+    in-out property <string> error-text;
     in-out property <string> error-details;
     in-out property <[ListRow]> languages;
     /// What the first run chose: label, value.

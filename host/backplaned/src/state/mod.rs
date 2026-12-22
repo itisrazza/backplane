@@ -6,9 +6,14 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
+    time::Instant,
 };
 
 mod control;
+mod devices;
+mod environments;
+mod network;
+mod system;
 mod usb;
 
 use backplane_config::{UsbId, Vm};
@@ -19,7 +24,7 @@ use backplane_protocol::{
 };
 use backplane_service::display_chain;
 use rustix::{
-    event::{PollFd, PollFlags, poll},
+    event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,
 };
 use tracing::{error, info, warn};
@@ -31,7 +36,10 @@ use crate::{
     vm::RunningVm,
 };
 
-use self::{control::Control, usb::Tracked};
+use self::{
+    control::Control, devices::Devices, environments::Environments, network::Network,
+    system::System, usb::Tracked,
+};
 
 const SIGNALS: usize = 0;
 const DISPLAY_LISTENER: usize = 1;
@@ -67,6 +75,15 @@ pub struct State {
     watcher: Watcher,
     usb: Vec<Tracked>,
     power_off_when_idle: bool,
+    /// What each page of the control API keeps.
+    #[allow(dead_code, reason = "filled in as each page goes live")]
+    environments: Environments,
+    #[allow(dead_code, reason = "filled in as each page goes live")]
+    devices: Devices,
+    #[allow(dead_code, reason = "filled in as each page goes live")]
+    system: System,
+    #[allow(dead_code, reason = "filled in as each page goes live")]
+    network: Network,
 }
 
 impl State {
@@ -93,6 +110,10 @@ impl State {
             watcher,
             usb: devices.into_iter().map(Tracked::new).collect(),
             power_off_when_idle,
+            environments: Environments::default(),
+            devices: Devices::default(),
+            system: System::default(),
+            network: Network::default(),
         };
         state.foreground = rules::fallback_foreground(&state.running_rules()).map(str::to_owned);
         state.adopt_usb();
@@ -167,6 +188,7 @@ impl State {
                 self.handle_usb_events();
             }
             self.serve_controls(controls_readable);
+            self.tick();
 
             // New connections come last, so the indices above still match.
             if is_readable(DISPLAY_LISTENER) {
@@ -208,7 +230,14 @@ impl State {
             .chain(self.controls.iter().map(Control::as_fd))
             .map(|fd: BorrowedFd| PollFd::from_borrowed_fd(fd, PollFlags::IN))
             .collect();
-        match poll(&mut fds, None) {
+        let timeout = self.next_tick().map(|due| {
+            let wait = due.saturating_duration_since(Instant::now());
+            Timespec {
+                tv_sec: wait.as_secs().try_into().unwrap_or(i64::MAX),
+                tv_nsec: wait.subsec_nanos().into(),
+            }
+        });
+        match poll(&mut fds, timeout.as_ref()) {
             Ok(_) | Err(Errno::INTR) => {}
             Err(errno) => return Err(Error::Poll(errno)),
         }
@@ -219,6 +248,25 @@ impl State {
                     .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR)
             })
             .collect())
+    }
+
+    /// When the control API's pages next have periodic work to do.
+    fn next_tick(&self) -> Option<Instant> {
+        [
+            self.devices_next_tick(),
+            self.system_next_tick(),
+            self.network_next_tick(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        self.devices_tick(now);
+        self.system_tick(now);
+        self.network_tick(now);
     }
 
     fn running_rules(&self) -> Vec<Running<'_>> {

@@ -48,10 +48,10 @@ fn run(is_init: bool) -> Result<(), Error> {
     }
 
     let manager = Manager::new().map_err(Error::Platform)?;
-    // Only the Environments page is live so far; the others show samples.
+    // What is not live yet shows samples.
     backplane_manager::show_sample(&manager);
     if is_init {
-        backplane_manager::clear_environments(&manager);
+        backplane_manager::clear_live(&manager);
         backplane_manager::connect_to_host(&manager);
     }
     info!("showing the management UI");

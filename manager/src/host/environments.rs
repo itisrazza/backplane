@@ -1,44 +1,16 @@
-//! The link to `backplaned`'s control API over vsock: live environments in,
-//! the Environments page's commands out.
+//! The Environments page: the VMs and their state, and the commands to start,
+//! show and power them.
 
-use std::{
-    sync::{Arc, Mutex, PoisonError},
-    thread,
-    time::Duration,
-};
-
-use backplane_protocol::{
-    self as protocol, Connection,
-    control::{Class, Message, Reply, Request, Update, VmStatus},
-    vsock::{CONTROL_PORT, HOST_CID},
-};
+use backplane_protocol::control::{Class, Request, VmStatus, environments};
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
-use tracing::{debug, info, warn};
+use tracing::warn;
 
+use super::Link;
 use crate::{Data, Environment, Manager, Navigation, PowerCommand};
 
-/// How long to wait before connecting again, after failing to or after
-/// `backplaned` has gone.
-const RETRY: Duration = Duration::from_secs(2);
-
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("failed to connect to backplaned on vsock port {CONTROL_PORT}")]
-    Connect(#[source] std::io::Error),
-    #[error(transparent)]
-    Protocol(#[from] protocol::Error),
-}
-
-/// The sending half of the connection, while there is one.
-type Link = Arc<Mutex<Option<Connection>>>;
-
-/// Shows `backplaned`'s environments in `manager` and sends it the commands
-/// given there, connecting again whenever the connection is lost.
-pub fn connect(manager: &Manager) {
-    let link = Link::default();
-
+pub(super) fn connect(manager: &Manager, link: &Link) {
     let weak = manager.as_weak();
-    let sender = Arc::clone(&link);
+    let sender = link.clone();
     manager.on_switch_to(move |index| {
         let Some(environment) = weak
             .upgrade()
@@ -47,16 +19,15 @@ pub fn connect(manager: &Manager) {
             return;
         };
         let vm = environment.id.to_string();
-        let request = if environment.running {
+        sender.send(if environment.running {
             Request::SwitchTo { vm }
         } else {
             Request::Start { vm }
-        };
-        send(&sender, &request);
+        });
     });
 
     let weak = manager.as_weak();
-    let sender = Arc::clone(&link);
+    let sender = link.clone();
     manager.on_power(move |index, command| {
         let Some(environment) = weak
             .upgrade()
@@ -65,31 +36,45 @@ pub fn connect(manager: &Manager) {
             return;
         };
         let vm = environment.id.to_string();
-        let request = match command {
+        sender.send(match command {
             PowerCommand::ShutDown => Request::ShutDown { vm },
             PowerCommand::Reset => Request::Reset { vm },
             PowerCommand::PowerOff => Request::PowerOff { vm },
-        };
-        send(&sender, &request);
+        });
     });
+}
 
-    let weak = manager.as_weak();
-    thread::spawn(move || {
-        let mut reported = false;
-        loop {
-            if let Err(error) = serve(&weak, &link) {
-                // A missing backplaned is reported once, not every retry.
-                if reported {
-                    debug!(error = %crate::display_chain(&error), "still no connection to backplaned");
-                } else {
-                    warn!(error = %crate::display_chain(&error), "lost the connection to backplaned");
-                }
-                reported = true;
-            }
-            *link.lock().unwrap_or_else(PoisonError::into_inner) = None;
-            thread::sleep(RETRY);
-        }
-    });
+/// Removes every environment, as on a new machine.
+pub(super) fn clear(manager: &Manager) {
+    let data = manager.global::<Data>();
+    data.set_environments(ModelRc::new(VecModel::from(Vec::new())));
+    data.set_has_primary(false);
+    data.set_has_portable(false);
+}
+
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "a stub until the page has updates of its own"
+)]
+pub(super) fn show(_weak: &slint::Weak<Manager>, update: environments::Update) {
+    match update {}
+}
+
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "a stub until the page has requests of its own"
+)]
+pub(super) fn replied(
+    _weak: &slint::Weak<Manager>,
+    _request: environments::Request,
+    reply: environments::Reply,
+) {
+    match reply {}
+}
+
+/// What `request` asked for, after "Could not".
+pub(super) fn describe(request: &environments::Request) -> String {
+    match *request {}
 }
 
 fn environment(manager: &Manager, index: i32) -> Option<Environment> {
@@ -97,44 +82,7 @@ fn environment(manager: &Manager, index: i32) -> Option<Environment> {
     manager.global::<Data>().get_environments().row_data(index)
 }
 
-fn send(link: &Mutex<Option<Connection>>, request: &Request) {
-    let mut link = link.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(connection) = link.as_mut() else {
-        warn!(
-            ?request,
-            "not connected to backplaned; dropping the request"
-        );
-        return;
-    };
-    info!(?request, "sending to backplaned");
-    if let Err(error) = connection.send(request, &[]) {
-        warn!(?request, error = %crate::display_chain(&error), "failed to send to backplaned");
-        *link = None;
-    }
-}
-
-/// Subscribes and applies updates until the connection fails.
-fn serve(weak: &slint::Weak<Manager>, link: &Mutex<Option<Connection>>) -> Result<(), Error> {
-    let stream = protocol::vsock::connect_to(HOST_CID, CONTROL_PORT).map_err(Error::Connect)?;
-    let mut connection = Connection::new(stream);
-    connection.send(&Request::Subscribe, &[])?;
-    *link.lock().unwrap_or_else(PoisonError::into_inner) = Some(connection.try_clone()?);
-    info!("connected to backplaned");
-
-    loop {
-        match connection.receive::<Message>()?.message {
-            Message::Update(Update::Vms { vms }) => show_vms(weak, vms),
-            // The Devices page is not live yet.
-            Message::Update(Update::Usb { .. }) | Message::Reply(Reply::Done) => {}
-            Message::Reply(Reply::Failed { reason }) => {
-                warn!(reason, "backplaned refused a request");
-            }
-            Message::Reply(reply) => warn!(?reply, "unexpected reply from backplaned"),
-        }
-    }
-}
-
-fn show_vms(weak: &slint::Weak<Manager>, vms: Vec<VmStatus>) {
+pub(super) fn show_vms(weak: &slint::Weak<Manager>, vms: Vec<VmStatus>) {
     let shown = weak.upgrade_in_event_loop(move |manager| {
         let environments = environments(&vms);
         let data = manager.global::<Data>();
@@ -184,7 +132,7 @@ fn status(vm: &VmStatus) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use backplane_protocol::control::{Class, VmStatus};
+    use backplane_protocol::control::{Class, VmStatus, environments::Details};
 
     use super::environments;
 
@@ -195,6 +143,7 @@ mod tests {
             class,
             running,
             default,
+            details: Details::default(),
         }
     }
 
