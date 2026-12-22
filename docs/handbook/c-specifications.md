@@ -11,6 +11,23 @@
 
 Backplane has so far been tested on one laptop. If it works on yours, or does not, please [let us know](10-troubleshooting.md#getting-help).
 
+## Operating systems
+
+Backplane is built on QEMU, and anything that works there should work here at some point.
+
+| System | Status | Notes |
+|---|---|---|
+| Windows XP | **Works** | What Backplane is designed for first, and tested with |
+| Windows 7 | **Next** | Not tested yet |
+| Windows 95, 98, Me, NT and 2000 | Untested | May run, with the right cards chosen in [its settings](a-settings.md#an-environment-vmtoml) |
+| Windows Vista | Untested | May run |
+| Linux | Untested | May run. Newer versions suit [utility environments](07-environments.md#utility-environments) |
+| UNIX and BSD for PCs | Untested | May run |
+| Mac OS X for Intel | Not yet | Needs Mac firmware and hardware that Backplane does not provide |
+| Mac OS X for PowerPC, and classic Mac OS | Not yet | Needs a different processor, and Backplane only provides PCs |
+
+If you try one that is untested, please [tell us how it went](10-troubleshooting.md#getting-help).
+
 ## A Windows XP environment
 
 What Windows sees, with the settings in [Getting started](03-getting-started.md):

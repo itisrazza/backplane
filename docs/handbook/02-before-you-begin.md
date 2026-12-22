@@ -17,7 +17,7 @@ A few minutes here can save an evening later.
 
 Backplane is designed first for **Windows XP**, and that is what it is tested with. Use Service Pack 2 or later if the virtual disk is to be larger than 137 GB: earlier versions cannot use the rest of it safely.
 
-Windows 7 is next. Backplane is built on QEMU, and anything that works there should work here at some point: older Linux and UNIX systems, even classic Mac OS and Mac OS X. Some may run already, but they have had little or no testing.
+Windows 7 is next. Others may run, but have had little or no testing. [Operating systems](c-specifications.md#operating-systems) lists where each one is up to.
 
 ## Checklist
 
