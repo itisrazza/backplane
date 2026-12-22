@@ -42,7 +42,7 @@ pre code { overflow-wrap: normal; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; column-gap: 24px; padding: 8px max(var(--gutter), (100vw - 1200px) / 2) 0; background: #000; }
 .bar a { color: #fff; text-decoration: none; font-weight: 700; line-height: 1; }
 .brand { display: flex; align-items: center; gap: 12px; padding-block: 6px 12px; }
-.bar .brand { font: 28px/1 "Nunito Sans Title", "Nunito Sans", system-ui, sans-serif; }
+.bar .brand { font: 21px/1 "Nunito Sans Title", "Nunito Sans", system-ui, sans-serif; }
 .bar nav { display: flex; }
 .bar nav a { padding: 14px 14px 16px; border-radius: 4px 4px 0 0; }
 .bar nav a:hover { text-decoration: underline; }
