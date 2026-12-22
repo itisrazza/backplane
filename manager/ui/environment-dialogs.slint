@@ -102,6 +102,7 @@ export component TakeSnapshotDialog inherits Dialog {
 
 export component DeleteEnvironmentDialog inherits Dialog {
     in property <string> environment-name;
+    property <string> disks: Data.environments[Navigation.environment].disk;
 
     width: 420px;
     title: "Delete environment";
@@ -117,7 +118,7 @@ export component DeleteEnvironmentDialog inherits Dialog {
     AlertBody {
         kind: AlertKind.warning;
         title: "Delete \{root.environment-name}?";
-        text: "Removes its definition and its disk, win2k.qcow2 (8.2 GiB). This cannot be undone.";
+        text: root.disks == "None" ? "Removes its definition. This cannot be undone." : "Removes its definition and its disks: \{root.disks}. This cannot be undone.";
     }
 
     CheckBox {

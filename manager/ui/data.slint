@@ -10,14 +10,32 @@ export struct Environment {
     icon: image,
     portable: bool,
     running: bool,
+    /// The VM that starts when the machine does.
+    default: bool,
+    autostart: bool,
     memory: string,
     disk: string,
     cdrom: string,
+    display: string,
     network: string,
     audio: string,
+    clock: string,
     /// When it last stopped, and why.
     stopped: string,
     ran-for: string,
+    /// The Hardware tab's choices: guest memory in MiB, and indices into
+    /// the machine, display and network adapter options, -1 for none.
+    memory-mib: int,
+    machine-index: int,
+    display-index: int,
+    network-index: int,
+    /// Name, bus, size, then the full path for the details beneath.
+    disks: [ListRow],
+    /// The Boot tab's direct kernel boot, and the extra QEMU arguments.
+    kernel-image: string,
+    initrd: string,
+    command-line: string,
+    extra-args: string,
 }
 
 export struct WifiNetwork {
@@ -164,7 +182,6 @@ export global Data {
     in-out property <string> running-primary;
 
     in-out property <[ListRow]> snapshots;
-    in-out property <[ListRow]> disks;
     in-out property <[ListRow]> operating-systems;
 
     in-out property <MediaPlace> system-volume;
