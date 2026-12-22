@@ -56,14 +56,14 @@
 - Network shim driver for XP.
 - Graphics acceleration.
 - Windows 7 guests.
-- Published NixOS host image, with updates.
-  - Works on most hardware as shipped, with the stock kernel and redistributable firmware. A larger image is an acceptable cost.
-  - Owners can add packages, drivers and firmware for more exotic hardware, without risking a machine that no longer boots.
+- Published NixOS [host OS](host-os.md), with updates and room for owners to add packages and drivers.
+  - Start with a USB image that boots to `displayd` on venus, then on a couple of unrelated laptops.
+  - A larger image is an acceptable cost of wide hardware support.
   - Secure Boot support is not a goal.
 
 ## Open questions
 
-- **Host updates and added packages:** how updates are delivered, and how an owner's additions carry across them.
+- **Host updates:** hosting, signing, and how owners start them; see [host OS](host-os.md#still-to-settle).
 - **MVP scope:** which milestones it covers.
 - **Guest state while the interrupt menu is open:** keep running, or pause?
 - **Audio with several running VMs:** only the foreground VM audible, or mixed?

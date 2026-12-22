@@ -26,7 +26,7 @@ See [architecture](architecture.md) for what each host service does.
 
 ## Machine
 
-Development happens on the target laptop, running NixOS. The published host image will be NixOS too; see the [roadmap](roadmap.md#6-beyond).
+Development happens on the target laptop, running NixOS. The published host image will be NixOS too; see [host OS](host-os.md).
 
 ## Environment
 

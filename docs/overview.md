@@ -39,5 +39,6 @@ See [architecture](architecture.md) for how these fit together.
 - [Interrupt menu](interrupt-menu.md): the host menu behind the power button
 - [Management VM](management-vm.md): the configuration UI
 - [Guest platform](guest-platform.md): the virtual hardware guests see
+- [Host OS](host-os.md): building, updating, and extending the host system
 - [Development](development.md): working on Backplane
 - [Roadmap](roadmap.md): milestones and open questions

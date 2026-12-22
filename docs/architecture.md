@@ -12,7 +12,7 @@ systemd ─────── starts and restarts host services
         └── QEMU
 ```
 
-The host OS is NixOS. Its systemd starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail.
+The [host OS](host-os.md) is NixOS. Its systemd starts `displayd`, `backplaned`, and `vm` processes, and restarts them if they fail.
 
 ### backplaned
 
